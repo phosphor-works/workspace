@@ -395,13 +395,15 @@ def cmd_clean(args):
         if not local:
             continue
         pr = pull_request(repo, name)
-        if not pr or pr['state'] == 'OPEN':
-            print(f'{repo}: {name} is not merged or closed, kept')
-            continue
-        # A rebase merge gives the commits new SHAs, so compare with the pull request's last head, not with main.
-        if git(repo, 'rev-parse', name).stdout.strip() != pr['headRefOid']:
-            print(f'{repo}: {name} has commits that its pull request does not have, kept')
-            continue
+        empty = not pr and ahead(repo, name, local) == 0  # a branch that never got a commit
+        if not empty:
+            if not pr or pr['state'] == 'OPEN':
+                print(f'{repo}: {name} is not merged or closed, kept')
+                continue
+            # A rebase merge gives the commits new SHAs: compare with the pull request's last head, not with main.
+            if git(repo, 'rev-parse', name).stdout.strip() != pr['headRefOid']:
+                print(f'{repo}: {name} has commits that its pull request does not have, kept')
+                continue
         where = checkout(repo, name)
         if where != repo_dir(repo):
             if run(['git', 'status', '--porcelain'], cwd=where).stdout.strip():
@@ -411,10 +413,18 @@ def cmd_clean(args):
             print(f'{repo}: removed the worktree {where}')
         if checkout(repo, name) == repo_dir(repo) and \
                 git(repo, 'branch', '--show-current').stdout.strip() == name:
-            print(f'{repo}: {name} is checked out in {repo_dir(repo)}, kept the branch')
-            continue
+            if git(repo, 'status', '--porcelain').stdout.strip():
+                print(f'{repo}: {name} is checked out in {repo_dir(repo)} with changes, kept the branch')
+                continue
+            # Back to main at origin/main. Local main has no work of its own: work is on branches.
+            git(repo, 'fetch', '--quiet', 'origin', 'main')
+            git(repo, 'switch', '--quiet', '-C', 'main', 'origin/main')
+            print(f'{repo}: {repo_dir(repo)} is on main again, at origin/main')
         git(repo, 'branch', '--quiet', '-D', name)
         print(f'{repo}: deleted the local branch {name}')
+    folder = ROOT / '.worktrees' / name.replace('/', '-')
+    if folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
     return 0
 
 
