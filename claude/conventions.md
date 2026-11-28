@@ -98,7 +98,7 @@ Planned work across the suite is an issue in the `workspace` repository, with th
 | Type: `bug`, `enhancement`, `documentation` or `decision` | Always one. `decision` is a choice that must be made before the work can start. |
 | `repo: NAME` | One for each repository that the work changes. |
 | `area: ci`, `area: packaging`, `area: testing`, `area: performance` | When the work belongs to one of these themes. |
-| A milestone (`Packaging phase 0`, `PlasmaZones 4.0 (Facet)`, `Phosphor compositor`) | When the work is part of that plan. |
+| A milestone (`Packaging phase 0`, `PlasmaZones 4.0 (Facet)`, `Phosphor compositor`, `Settings redesign`) | When the work is part of that plan. |
 
 - In the browser, open an issue from a form. The form asks for the repositories and areas, and
   `.github/workflows/issue-labels.yml` turns the answers into labels.
