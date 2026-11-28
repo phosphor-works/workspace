@@ -8,6 +8,9 @@
   tools/change push [NAME]           push each repository that has commits, open the pull requests
                                      that are missing, and link every pull request of the set
   tools/change build [NAME]          run the workspace superbuild on the set (GitHub Actions)
+  tools/change path [NAME]           where each repository of the set is checked out
+  tools/change pin DEP COMMIT [NAME] move the pin of DEP to COMMIT in each repository of the set
+  tools/change clean [NAME]          remove the worktrees and local branches of a merged set
 
 NAME defaults to the branch of the current directory's checkout. A repository is in
 the set when it has branch NAME, here or on origin. The set is listed in the order of
@@ -19,6 +22,18 @@ or with --title and --body-file. It then writes a "Change set" section into the 
 every pull request of the set, which lists all of them. Run push again after a
 repository joins the set, and every pull request lists it.
 
+start switches a checkout to NAME only when it is on main with no change. A checkout on
+another branch, or with any change (untracked files too), is another piece of work, so
+start leaves it alone and makes NAME in a worktree, ../.worktrees/NAME/REPO (with / in
+NAME as -). The other commands find each repository's branch where it is
+checked out. Edit the files in the directory that path prints.
+
+pin moves every repository of the set that pins DEP (a phosphor-works repository, by
+commit archive) to COMMIT: the commit, the archive's SHA-256 and its Nix SRI hash in
+every tracked file, and the pins of DEP itself that changed between the two commits,
+for a recipe that bundles DEP's archives. A repository with no pin file of its own
+(packaging) is matched by the archive URLs of its recipes.
+
 A pull request on workspace builds the superbuild with every repository that has the
 same branch, so a change set that includes workspace builds there on its own. Use
 build for a set without a workspace branch.
@@ -27,12 +42,15 @@ Needs git and an authenticated gh.
 """
 
 import argparse
+import base64
+import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 import re
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -49,6 +67,20 @@ def repos():
 
 def repo_dir(name):
     return HERE if name == 'workspace' else ROOT / name
+
+
+def worktree_dir(repo, name):
+    return ROOT / '.worktrees' / name.replace('/', '-') / repo
+
+
+def checkout(repo, name):
+    """The directory where branch NAME of REPO is checked out: a worktree, or else the repository itself."""
+    listing = run(['git', 'worktree', 'list', '--porcelain'], cwd=repo_dir(repo)).stdout
+    for block in listing.split('\n\n'):
+        fields = dict(line.split(' ', 1) for line in block.splitlines() if ' ' in line)
+        if fields.get('branch') == f'refs/heads/{name}':
+            return Path(fields['worktree'])
+    return repo_dir(repo)
 
 
 def run(cmd, cwd=None, check=True):
@@ -102,7 +134,7 @@ def default_name():
 
 def pull_request(repo, name):
     """The open or merged pull request of branch NAME, as gh pr view JSON, or None."""
-    fields = 'number,url,state,title,body,mergeable,statusCheckRollup'
+    fields = 'number,url,state,title,body,mergeable,statusCheckRollup,headRefOid'
     cmd = ['gh', 'pr', 'list', '--repo', slug(repo), '--head', name, '--state', 'all', '--json', fields, '--limit', '1']
     # GitHub's GraphQL API sometimes fails a query once ("Something went wrong").
     for attempt in range(3):
@@ -158,9 +190,17 @@ def cmd_start(args):
         if local:
             print(f'{repo}: already has {args.name}')
             continue
-        if git(repo, 'status', '--porcelain', '--untracked-files=no').stdout.strip():
-            sys.exit(f'{repo}: has uncommitted changes. Commit or stash them first.')
         git(repo, 'fetch', '--quiet', 'origin', 'main')
+        # A checkout on another branch, or with any change (untracked files too), is another piece of work,
+        # maybe of another session: never switch it.
+        current = git(repo, 'branch', '--show-current').stdout.strip()
+        if current != 'main' or git(repo, 'status', '--porcelain').stdout.strip():
+            where = worktree_dir(repo, args.name)
+            where.parent.mkdir(parents=True, exist_ok=True)
+            git(repo, 'worktree', 'add', '--quiet', '-b', args.name, str(where), 'origin/main')
+            why = f'is on {current}' if current != 'main' else 'has changes'
+            print(f'{repo}: {why}, so {args.name} is in the worktree {where}, from origin/main')
+            continue
         git(repo, 'switch', '--quiet', '-c', args.name, 'origin/main')
         print(f'{repo}: on {args.name}, from origin/main')
     return 0
@@ -184,6 +224,8 @@ def cmd_status(args):
             parts.append(f'{waiting} not pushed')
         if not local:
             parts.append('only on origin')
+        elif (where := checkout(repo, name)) != repo_dir(repo):
+            parts.append(f'in {where}')
         if pr:
             parts.append(f'#{pr["number"]} {pr["state"].lower()}')
             if pr['state'] == 'OPEN':
@@ -261,6 +303,121 @@ def cmd_build(args):
     return 0
 
 
+def cmd_path(args):
+    name = args.name or default_name()
+    for repo, local, _ in members(name):
+        if local:
+            print(f'{repo}\t{checkout(repo, name)}')
+    return 0
+
+
+PIN_VALUE = r'_DEP_{dep}_{kind} "([^"]+)"'
+_archive_sha = {}
+
+
+def archive_sha256(dep, commit):
+    """The SHA-256 of DEP's GitHub archive of COMMIT (downloaded once)."""
+    if (dep, commit) not in _archive_sha:
+        url = f'https://github.com/{slug(dep)}/archive/{commit}.tar.gz'
+        _archive_sha[dep, commit] = hashlib.sha256(urllib.request.urlopen(url, timeout=300).read()).hexdigest()
+    return _archive_sha[dep, commit]
+
+
+def sri(hexdigest):
+    return 'sha256-' + base64.b64encode(bytes.fromhex(hexdigest)).decode()
+
+
+def own_pins(dep, rev):
+    """{(name, VERSION or SHA256): value} of DEP's own pin file at REV."""
+    files = git(dep, 'ls-tree', '--name-only', rev, 'cmake/', check=False).stdout.split()
+    pinfile = next((f for f in files if f.endswith('Dependencies.cmake')), None)
+    text = git(dep, 'show', f'{rev}:{pinfile}', check=False).stdout if pinfile else ''
+    return {(n, k): v for n, k, v in re.findall(r'_DEP_([\w.-]+)_(VERSION|SHA256) "([^"]+)"', text)}
+
+
+def old_pin(where, dep):
+    """(commit, SHA-256 or None) that the checkout WHERE pins DEP at: its pin file, or else its archive URLs."""
+    for pinfile in (where / 'cmake').glob('*Dependencies.cmake'):
+        text = pinfile.read_text()
+        version = re.search(PIN_VALUE.format(dep=re.escape(dep), kind='VERSION'), text)
+        if version:
+            sha = re.search(PIN_VALUE.format(dep=re.escape(dep), kind='SHA256'), text)
+            return version.group(1), sha.group(1) if sha else None
+    found = run(['git', 'grep', '-h', '-o', '-E', rf'/{re.escape(dep)}/archive/[0-9a-f]{{40}}'], cwd=where,
+                check=False).stdout.split()
+    commits = sorted({f.rsplit('/', 1)[1] for f in found})
+    if len(commits) > 1:
+        sys.exit(f'{where}: names several archives of {dep} ({", ".join(c[:8] for c in commits)}): move them by hand')
+    return (commits[0], None) if commits else (None, None)
+
+
+def cmd_pin(args):
+    name = args.name or default_name()
+    git(args.dep, 'fetch', '--quiet', 'origin')
+    commit = git(args.dep, 'rev-parse', '--verify', f'{args.commit}^{{commit}}').stdout.strip()
+    if git(args.dep, 'merge-base', '--is-ancestor', commit, 'origin/main', check=False).returncode:
+        print(f'{args.dep}: {commit[:8]} is not on origin/main yet. A pin names a merged commit.')
+    for repo, local, _ in members(name):
+        if repo == args.dep or not local:
+            continue
+        where = checkout(repo, name)
+        old, old_sha = old_pin(where, args.dep)
+        if old is None:
+            continue
+        if old == commit:
+            print(f'{repo}: pins {args.dep} at {commit[:8]} already')
+            continue
+        old_sha = old_sha or archive_sha256(args.dep, old)
+        new_sha = archive_sha256(args.dep, commit)
+        pairs = [(old, commit), (old_sha, new_sha), (sri(old_sha), sri(new_sha))]
+        before, after = own_pins(args.dep, old), own_pins(args.dep, commit)
+        for (dep_name, kind), value in before.items():
+            moved = after.get((dep_name, kind))
+            if moved and moved != value:
+                pairs.append((value, moved))
+                if kind == 'SHA256':
+                    pairs.append((sri(value), sri(moved)))
+        files = run(['git', 'grep', '-l'] + sum((['-e', a] for a, _ in pairs), []), cwd=where,
+                    check=False).stdout.split()
+        for f in files:
+            path = where / f
+            text = path.read_text()
+            for a, b in pairs:
+                text = text.replace(a, b)
+            path.write_text(text)
+        print(f'{repo}: {args.dep} {old[:8]} -> {commit[:8]} in {", ".join(files)}')
+    return 0
+
+
+def cmd_clean(args):
+    name = args.name or default_name()
+    for repo, local, remote in members(name):
+        if not local:
+            continue
+        pr = pull_request(repo, name)
+        if not pr or pr['state'] == 'OPEN':
+            print(f'{repo}: {name} is not merged or closed, kept')
+            continue
+        # A rebase merge gives the commits new SHAs, so compare with the pull request's last head, not with main.
+        if git(repo, 'rev-parse', name).stdout.strip() != pr['headRefOid']:
+            print(f'{repo}: {name} has commits that its pull request does not have, kept')
+            continue
+        where = checkout(repo, name)
+        if where != repo_dir(repo):
+            if run(['git', 'status', '--porcelain'], cwd=where).stdout.strip():
+                print(f'{repo}: the worktree {where} has uncommitted changes, kept')
+                continue
+            git(repo, 'worktree', 'remove', str(where))
+            print(f'{repo}: removed the worktree {where}')
+        if checkout(repo, name) == repo_dir(repo) and \
+                git(repo, 'branch', '--show-current').stdout.strip() == name:
+            print(f'{repo}: {name} is checked out in {repo_dir(repo)}, kept the branch')
+            continue
+        git(repo, 'branch', '--quiet', '-D', name)
+        print(f'{repo}: deleted the local branch {name}')
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -281,6 +438,17 @@ def main():
     build = sub.add_parser('build', help='run the superbuild on the set')
     build.add_argument('name', nargs='?')
     build.set_defaults(func=cmd_build)
+    path = sub.add_parser('path', help='where each repository of the set is checked out')
+    path.add_argument('name', nargs='?')
+    path.set_defaults(func=cmd_path)
+    pin = sub.add_parser('pin', help='move the pin of DEP to COMMIT in each repository of the set')
+    pin.add_argument('dep', metavar='DEP')
+    pin.add_argument('commit', metavar='COMMIT')
+    pin.add_argument('name', nargs='?')
+    pin.set_defaults(func=cmd_pin)
+    clean = sub.add_parser('clean', help='remove the worktrees and local branches of a merged set')
+    clean.add_argument('name', nargs='?')
+    clean.set_defaults(func=cmd_clean)
     args = parser.parse_args()
     return args.func(args)
 

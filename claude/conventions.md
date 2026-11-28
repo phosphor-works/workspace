@@ -23,9 +23,11 @@ of order.
   builds one app against the sibling libraries. Each preset has an `-asan` twin.
 - A change that spans repositories is a change set: one branch name in each repository that it touches.
   `workspace/tools/change` makes the branches, opens the pull requests and links them (`start`, `push`), and shows
-  the set (`status`). Merge the libraries first. Then move the app's pin to the merged commit: its VERSION, URL,
-  FILE and SHA256 together in `cmake/<Project>Dependencies.cmake`, and the same archive in each Nix or packaging
-  recipe of the app. `-DCPM_<library>_SOURCE=<dir>` builds an app against a local checkout before the pin moves.
+  the set (`status`). A checkout that is on another branch or has changes belongs to other work: `start` makes the
+  branch in a worktree under `../.worktrees/`, and `path` says where each branch is checked out. Merge the
+  libraries first. Then move the pins to the merged commit with `tools/change pin LIBRARY COMMIT`: it changes the
+  VERSION, URL, FILE and SHA256 together in `cmake/<Project>Dependencies.cmake`, and the same archive in each Nix
+  or packaging recipe. `tools/change clean` removes the worktrees and branches of a merged set. `-DCPM_<library>_SOURCE=<dir>` builds an app against a local checkout before the pin moves.
   An app pins phosphor-libs at the commit that each library it builds pins, because the app's pin wins in the
   build. `workspace/tools/sync --check` reports two pins that differ.
 - Each library repository has its own version, in `project()` of its `CMakeLists.txt` and in a `vX.Y.Z` tag, after
