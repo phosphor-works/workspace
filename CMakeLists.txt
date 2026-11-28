@@ -23,7 +23,33 @@ if(NOT PROJECT_IS_TOP_LEVEL)
     message(FATAL_ERROR "The workspace superbuild is a top-level project only.")
 endif()
 
-get_filename_component(WORKSPACE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+# WORKSPACE_ROOT holds the main checkouts. A change set lives in worktrees,
+# WORKSPACE_ROOT/.worktrees/<set>/<repo> (tools/change start). Run from the
+# set's own workspace worktree, the superbuild takes each repository from the
+# set's worktree where it has one, and from the main checkout otherwise. From
+# the main checkout, -DWORKSPACE_CHANGE_SET=<set> does the same.
+get_filename_component(_workspace_parent "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+get_filename_component(_workspace_grandparent "${_workspace_parent}/.." ABSOLUTE)
+get_filename_component(_workspace_grandparent_name "${_workspace_grandparent}" NAME)
+if(_workspace_grandparent_name STREQUAL ".worktrees")
+    get_filename_component(WORKSPACE_ROOT "${_workspace_grandparent}/.." ABSOLUTE)
+    get_filename_component(_workspace_set "${_workspace_parent}" NAME)
+else()
+    set(WORKSPACE_ROOT "${_workspace_parent}")
+    set(_workspace_set "")
+endif()
+set(WORKSPACE_CHANGE_SET "${_workspace_set}" CACHE STRING
+    "The change set (its folder under .worktrees) whose worktrees the superbuild builds")
+
+# The source of REPO: the change set's worktree when it has one, else the main checkout.
+function(workspace_repo_dir out repo)
+    set(dir "${WORKSPACE_ROOT}/${repo}")
+    if(WORKSPACE_CHANGE_SET AND EXISTS "${WORKSPACE_ROOT}/.worktrees/${WORKSPACE_CHANGE_SET}/${repo}/CMakeLists.txt")
+        set(dir "${WORKSPACE_ROOT}/.worktrees/${WORKSPACE_CHANGE_SET}/${repo}")
+        message(STATUS "Workspace: ${repo} from the change set ${WORKSPACE_CHANGE_SET}")
+    endif()
+    set(${out} "${dir}" PARENT_SCOPE)
+endfunction()
 
 # No tests: each repository builds and runs its own tests in its own build.
 # A normal variable, so that no app's or library's option() turns them on.
@@ -44,11 +70,12 @@ set(WORKSPACE_LIBRARIES
     phosphor-components
     phosphor-surface-packs)
 foreach(lib IN LISTS WORKSPACE_LIBRARIES)
-    if(NOT EXISTS "${WORKSPACE_ROOT}/${lib}/CMakeLists.txt")
+    workspace_repo_dir(lib_dir ${lib})
+    if(NOT EXISTS "${lib_dir}/CMakeLists.txt")
         message(FATAL_ERROR
-            "${WORKSPACE_ROOT}/${lib} is missing. Run: vcs import --skip-existing --input workspace.repos ..")
+            "${lib_dir} is missing. Run: vcs import --skip-existing --input workspace.repos ..")
     endif()
-    set(CPM_${lib}_SOURCE "${WORKSPACE_ROOT}/${lib}" CACHE PATH "Sibling checkout of ${lib}" FORCE)
+    set(CPM_${lib}_SOURCE "${lib_dir}" CACHE PATH "Checkout of ${lib}" FORCE)
 endforeach()
 
 # One set of install directories for every app, defined before any of them.
@@ -70,8 +97,9 @@ set(WORKSPACE_APPS PlasmaZones Lambent Afterglow Facet Phosphor)
 set(WORKSPACE_BUILT_APPS "")
 foreach(app IN LISTS WORKSPACE_APPS)
     option(WORKSPACE_BUILD_${app} "Build ${app} in the workspace" ON)
-    if(WORKSPACE_BUILD_${app} AND EXISTS "${WORKSPACE_ROOT}/${app}/CMakeLists.txt")
-        add_subdirectory("${WORKSPACE_ROOT}/${app}" "${app}")
+    workspace_repo_dir(app_dir ${app})
+    if(WORKSPACE_BUILD_${app} AND EXISTS "${app_dir}/CMakeLists.txt")
+        add_subdirectory("${app_dir}" "${app}")
         list(APPEND WORKSPACE_BUILT_APPS ${app})
     endif()
 endforeach()

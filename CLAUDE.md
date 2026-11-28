@@ -36,7 +36,7 @@ development only. `packaging` owns releases, rebuild watching and CI images, and
 | `LICENSES/` | The license texts (REUSE): `GPL-3.0-or-later` for this repo's code, `CC0-1.0` for its configuration, and `LGPL-2.1-or-later`, which `tools/new-repo` copies into a library repository with the other two |
 | `tools/new-repo`, `templates/` | A new library repository or program, generated from the templates with every convention, and registered here (`phosphor-works:new-repo`) |
 | `tools/pr-wait` | Waits for the checks of pull requests, fails fast on the first failure, and rebase-merges them when green (`--merge`, `--in-order` for a change set). `tools/test_pr_wait.py` tests it |
-| `tools/change` | Change sets: the branch in each repo (a worktree under `../.worktrees/` when the checkout is busy), the linked pull requests, the status of the set, moving a pin in every repo of the set, the superbuild of the set |
+| `tools/change` | Change sets: the branch in a worktree of each repo (`../.worktrees/<set>/<repo>`), the linked pull requests, the status of the set, moving a pin in every repo of the set, the superbuild of the set |
 | `tools/sync`, `sync/` | The files every repo holds the same (`.clang-format`, `.editorconfig`, the generated `CMakePresets.json`, the shared block of each CLAUDE.md from `sync/claude-header.md`), the check that each repo's `lefthook.yml` pulls the shared hooks, the workspace tag (`ref`) that every repo uses the shared CI and hooks at, the check that a repo pins the same commits as the libraries it pins, and the check that each recipe bundles only archives that those pins name. `tools/sync --check` reports drift, nightly too |
 | `lefthook/common.yml` | The shared git hooks: clang-format, qmlformat, the Conventional Commits check |
 | `claude/conventions.md` | The rules every repo's CLAUDE.md imports |
@@ -48,7 +48,9 @@ development only. `packaging` owns releases, rebuild watching and CI images, and
 
 ### The superbuild
 
-- It points each library's CPM package at the sibling checkout and adds the apps. The first app that asks for a
+- It points each library's CPM package at the sibling checkout and adds the apps. In a change set, it takes each
+  repo from the set's worktree where one exists: run it from the set's workspace worktree, or pass
+  `-DWORKSPACE_CHANGE_SET=<set>` (the folder name under `../.worktrees/`). The first app that asks for a
   library adds it. Five "version overridden" warnings from CPM are expected.
 - This file and `CMakeLists.txt` hold only what exists because several repos share one tree (no tests, one set of
   install directories).
