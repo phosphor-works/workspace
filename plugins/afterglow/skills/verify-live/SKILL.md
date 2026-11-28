@@ -29,7 +29,8 @@ closes windows or kills processes there damages their work.
 
 2. Run it in a headless nested KWin. The runner starts itself under `dbus-run-session`, so KWin gets a private
    D-Bus. The test binary runs under a second `dbus-run-session`, with a private D-Bus of its own. The memory cap
-   of `systemd-run` keeps systemd-oomd from killing the user's Afterglow (see `afterglow:build`). The whole suite takes
+   of `systemd-run` keeps systemd-oomd from ending the session's pane, or the user's Afterglow where the panes
+   have no scopes of their own (see `afterglow:build`). The whole suite takes
    about 15 minutes, and the Bash tool stops a command in the foreground after 10 minutes: run it with
    `run_in_background` and wait for its exit notice. A `--filter` subset that ends sooner can run in the
    foreground.
