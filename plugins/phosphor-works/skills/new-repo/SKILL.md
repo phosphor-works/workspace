@@ -67,7 +67,11 @@ Creating a repository publishes it. Ask the user: public or private, and confirm
 
 ```sh
 gh repo create phosphor-works/<repo> --public --description "<sentence>" --source . --push
+gh api -X PATCH repos/phosphor-works/<repo> -F allow_merge_commit=false -F allow_squash_merge=false \
+  -F allow_rebase_merge=true -F delete_branch_on_merge=true
 ```
+
+The second command makes rebase the only merge method, as in every phosphor-works repository.
 
 The first commit goes straight to `main`: there is nothing to open a pull request against yet. Every later change
 goes through a pull request.

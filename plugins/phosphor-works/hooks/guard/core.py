@@ -343,7 +343,8 @@ MESSAGES = {
                      '--label "repo: NAME" --label enhancement. Add an area label and the milestone where they fit. '
                      'See "Issues" in claude/conventions.md.'),
     'broad': 'Stage files by name (git add path...), not with -A, -u, ., *, :/ or commit -a.',
-    'push': 'Never force-push. Fix the branch with a new commit instead.',
+    'push': ('Do not force-push with --force, -f, a +refspec or --mirror. To update your own pull request branch '
+             'after a rebase onto origin/main, use git push --force-with-lease origin BRANCH. Never force-push main.'),
     'push_main': ('Never push to main. Push a branch and open a pull request. The user merges it. '
                   'If this command makes the branch, name it: git push -u origin BRANCH.'),
     'push_unknown': ('This push names no branch, and the command runs git in a directory the guard cannot '
@@ -650,7 +651,10 @@ class Guard:
                         break
         elif sub == 'push':
             for a in rest:
-                if a.startswith(('--force', '--mirror')) or 'f' in short_flags(a) or a.startswith('+'):
+                # --force-with-lease (and --force-if-includes) updates a pull request branch after a rebase. It is
+                # refused when the branch moved since the last fetch, so it cannot drop another push.
+                lease = a.startswith(('--force-with-lease', '--force-if-includes'))
+                if (a.startswith(('--force', '--mirror')) and not lease) or 'f' in short_flags(a) or a.startswith('+'):
                     return self.message('push')
             return self.pushes_main(rest, directories)
         return None

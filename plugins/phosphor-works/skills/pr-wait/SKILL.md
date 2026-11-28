@@ -36,7 +36,7 @@ A PR is `REPO#N` (a phosphor-works repository), `OWNER/REPO#N` or a URL. Give a 
 | --- | --- | --- |
 | `passed`, `merged`, `no-checks` | 0 | Continue. `no-checks` means that no check started in 10 minutes (a repository with no CI). |
 | `failed` | 1 | Read the failed check and log lines that the tool printed. Fix the root cause and push. Do not re-run a flaky check. |
-| `conflict` | 2 | Merge `origin/main` into the branch, resolve, push, and start the tool again. |
+| `conflict` | 2 | Rebase the branch onto `origin/main`, resolve, push with `git push --force-with-lease origin BRANCH`, and start the tool again. Never merge `main` into the branch. |
 | `draft`, `unmergeable` | 2 | Read why. Mark the PR ready (`gh pr ready`) only when it is yours and complete. |
 | `not-mine` | 2 | Someone else opened the PR. Do not merge it. |
 | `closed`, `stopped` | 2 | `stopped` means that another PR ended badly first, or a PR before it in `--in-order` did not merge. |

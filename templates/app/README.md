@@ -31,6 +31,7 @@ Extra CMake Modules. The first configure downloads the pinned phosphor-libs.
 
 Read the [phosphor-works conventions](https://github.com/phosphor-works/workspace/blob/main/claude/conventions.md)
 before you open a pull request. Use Conventional Commits, and write all text in controlled English (ASD-STE100).
+Pull requests merge by rebase, so each commit lands on `main` as it is. Make each commit complete.
 
 ## License
 

@@ -76,8 +76,11 @@ of order.
   as its own fixture or reads it as data, so the example cannot fall behind.
 - Work on a branch. Never push to `main`. Stage files by name, never with `git add -A` or `git add .`.
 - Land work through a pull request, and merge your own pull request when every check passes. A flaky check gets a
-  root-cause fix, not a re-run. Wait for checks and merge with `workspace/tools/pr-wait` (`phosphor-works:pr-wait`),
-  never with a polling loop of your own. Leave pull requests that you did not open alone: the user's, other
+  root-cause fix, not a re-run. Every repository merges by rebase only, so each commit of a pull request lands on
+  `main` as it is and the history has no merge commits. Make each commit a complete Conventional Commit. When a
+  branch conflicts with `main`, rebase it onto `origin/main` and push it with `git push --force-with-lease origin
+  BRANCH`. Never merge `main` into a branch, and never force-push `main`. Wait for checks and merge with
+  `workspace/tools/pr-wait` (`phosphor-works:pr-wait`), never with a polling loop of your own. Leave pull requests that you did not open alone: the user's, other
   sessions' and contributors'.
 
 ## Issues
