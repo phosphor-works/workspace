@@ -107,10 +107,14 @@ that names a checkout fails or changes for no reason in this repository, check t
 
 ## Build
 
-The presets set no job count: pass `-j3`, as the shared skill says.
+The presets set no job count. Pass `-j2` for a whole build with the tests: at `-j3`, the 6 GB scope of the shared
+skill ran out of memory on the large test files (`NativeWindowTest.cpp`, `ScriptHostTest.cpp`), and ninja stopped.
+One target or a build that is nearly done can take `-j3`.
 
-- The session runs in the cgroup of the user's Afterglow. When memory runs out, systemd-oomd kills that whole unit
-  with every window of the user. The capped scope of the shared skill is not optional here.
+- The session runs in a pane of the user's Afterglow. Each pane has a systemd scope of its own
+  (`Terminal.paneScopes`), so when memory runs out, systemd-oomd ends that pane, which is this session. An
+  Afterglow without pane scopes, or with no user manager, keeps the pane in its own unit: systemd-oomd then kills
+  that whole unit, with every window of the user. The capped scope of the shared skill is not optional here.
 - `QT_NO_KEYWORDS` is on for the whole project: write `Q_EMIT`, `Q_SIGNALS` and `Q_SLOTS`. `QT_NO_CAST_FROM_ASCII`
   is on for the application targets and `afterglow-render`: a raw `"string"` into a `QString` does not compile
   there. Use `QStringLiteral` or `QLatin1String`, also in tests that link those targets.
