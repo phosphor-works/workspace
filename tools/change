@@ -73,14 +73,19 @@ def worktree_dir(repo, name):
     return ROOT / '.worktrees' / name.replace('/', '-') / repo
 
 
-def checkout(repo, name):
-    """The directory where branch NAME of REPO is checked out: a worktree, or else the repository itself."""
+def checked_out(repo, name):
+    """The directory where branch NAME of REPO is checked out (a worktree or the main checkout), or None."""
     listing = run(['git', 'worktree', 'list', '--porcelain'], cwd=repo_dir(repo)).stdout
     for block in listing.split('\n\n'):
         fields = dict(line.split(' ', 1) for line in block.splitlines() if ' ' in line)
         if fields.get('branch') == f'refs/heads/{name}':
             return Path(fields['worktree'])
-    return repo_dir(repo)
+    return None
+
+
+def checkout(repo, name):
+    """Where branch NAME of REPO is checked out, or else the repository itself (for git commands on its refs)."""
+    return checked_out(repo, name) or repo_dir(repo)
 
 
 def run(cmd, cwd=None, check=True):
@@ -299,8 +304,8 @@ def cmd_build(args):
 def cmd_path(args):
     name = args.name or default_name()
     for repo, local, _ in members(name):
-        if local:
-            print(f'{repo}\t{checkout(repo, name)}')
+        if local and (where := checked_out(repo, name)):
+            print(f'{repo}\t{where}')
     return 0
 
 
@@ -353,7 +358,10 @@ def cmd_pin(args):
     for repo, local, _ in members(name):
         if repo == args.dep or not local:
             continue
-        where = checkout(repo, name)
+        # Only where the branch is checked out: never the files of another branch (a merged one, say).
+        where = checked_out(repo, name)
+        if where is None:
+            continue
         old, old_sha = old_pin(where, args.dep)
         if old is None:
             continue
