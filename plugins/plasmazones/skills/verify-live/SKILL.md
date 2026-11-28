@@ -22,6 +22,13 @@ needs no logout.
 
 ## Start a session
 
+Check two things before the first launch, because their failures are hard to read:
+
+| Check | When it is missing |
+| --- | --- |
+| The effect target `kwin_effect_plasmazones` is built | The session log says only that the effect `.so` is missing. |
+| A render node exists (`ls /dev/dri/render*`) | Nested KWin logs `Found no render device!`, every launch attempt fails, and no probe stages. A sandboxed shell often has no render node. |
+
 ```bash
 scripts/nested-kwin/run-nested.sh [output-count] [width height] [scale]
 ```
