@@ -174,6 +174,11 @@ class SharedRules(Case):
         self.blocked('git push origin HEAD:refs/heads/main', self.msg('push_main'))
         self.blocked('git push --all', self.msg('push_main'))
         self.allowed('git push -u origin chore/claude-tooling')
+        self.allowed('git push --force-with-lease origin feat/x')
+        self.allowed('git push --force-with-lease=feat/x:abc123 --force-if-includes origin feat/x')
+        self.blocked('git push --force-with-lease origin main', self.msg('push_main'))
+        self.blocked('git push --force-with-lease --force origin feat/x', self.msg('push'))
+        self.blocked('git push --force-with-lease origin +feat/x', self.msg('push'))
         self.allowed('git push')
         with tempfile.TemporaryDirectory() as tmp:
             on_main = git_repo(os.path.join(tmp, 'm'), branch='main')

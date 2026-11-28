@@ -4,7 +4,7 @@
 """Wait for the checks of pull requests, and merge them when they pass.
 
   tools/pr-wait PR...                    wait until every check of each PR has passed
-  tools/pr-wait --merge PR...            merge each PR when all its checks have passed
+  tools/pr-wait --merge PR...            merge each PR (rebase) when all its checks have passed
   tools/pr-wait --merge --in-order PR... merge them one after the other, in the given order
                                          (a change set: libraries first), and stop at the first one
                                          that does not merge
@@ -150,7 +150,8 @@ def failed_log(owner, repo, link, lines=25):
 
 
 def merge_pr(owner, repo, number):
-    r = gh('pr', 'merge', str(number), '-R', f'{owner}/{repo}', '--merge', '--delete-branch')
+    # Every phosphor-works repository allows rebase merges only: each commit lands on main as it is.
+    r = gh('pr', 'merge', str(number), '-R', f'{owner}/{repo}', '--rebase', '--delete-branch')
     return r.returncode == 0, (r.stderr or r.stdout).strip().splitlines()[:1]
 
 
