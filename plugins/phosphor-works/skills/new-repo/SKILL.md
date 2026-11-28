@@ -74,12 +74,12 @@ gh api -X PATCH repos/phosphor-works/<repo> -F allow_merge_commit=false -F allow
 The second command makes rebase the only merge method, as in every phosphor-works repository.
 
 The first commit goes straight to `main`: there is nothing to open a pull request against yet. Every later change
-goes through a pull request.
+goes through a pull request, from a worktree that `workspace/tools/change start` makes.
 
 ## 6. Land the workspace change
 
 The registration in `workspace` is a pull request like any other: commit `workspace.repos`, `sync/repos.json` and
-`CMakeLists.txt` on a branch, open it, and merge it when every check passes. Then run `workspace/tools/setup`, which
+`CMakeLists.txt` in a worktree from `workspace/tools/change start`, open it, and merge it when every check passes. Then run `workspace/tools/setup`, which
 installs the Claude Code plugins and the git hooks in the new checkout.
 
 ## What it does not set up

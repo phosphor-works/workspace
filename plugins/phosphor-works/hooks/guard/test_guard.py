@@ -450,6 +450,52 @@ class AfterglowFiles(unittest.TestCase):
             self.assertIsNone(core.Guard(repo, self.app).edit(os.path.join(self.libs, 'src/x.cpp')), repo)
 
 
+class SharedMainCheckouts(unittest.TestCase):
+    """The main checkout of a suite repository stays on main: work happens in worktrees."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = self.tmp.name
+        os.makedirs(os.path.join(base, 'workspace'))
+        git_repo(os.path.join(base, 'workspace'), branch='main')
+        open(os.path.join(base, 'workspace', 'workspace.repos'), 'w').close()
+        self.app = git_repo(os.path.join(base, 'Lambent'), branch='main')
+        self.wt = os.path.join(base, '.worktrees', 'set', 'Lambent')
+        git('-C', self.app, 'worktree', 'add', '-q', '-b', 'set', self.wt)
+        self.claude_wt = os.path.join(self.app, '.claude', 'worktrees', 'a')
+        git('-C', self.app, 'worktree', 'add', '-q', '-b', 'a', self.claude_wt)
+        self.outside = git_repo(os.path.join(base, 'elsewhere', 'Thing'), branch='main')
+        self.new = os.path.join(base, 'Fresh')
+        os.makedirs(self.new)
+        git('init', '-q', '-b', 'main', self.new)
+        self.g = core.Guard(default, self.app)
+        self.msg = self.g.message('main_checkout', name='Lambent', top=os.path.realpath(self.app))
+
+    def test_git_in_the_main_checkout(self):
+        for c in ('git commit -m x', 'git add a.txt', 'git switch -c feat', 'git checkout -b feat', 'git stash',
+                  'git rebase origin/main', 'git reset --hard', 'git restore a.txt', 'git checkout feat'):
+            self.assertEqual(self.g.bash(c, self.app), self.msg, c)
+        self.assertEqual(self.g.bash(f'git -C {self.app} commit -m x', self.wt), self.msg)
+        for c in ('git status', 'git log', 'git fetch', 'git pull --ff-only', 'git switch main', 'git checkout main',
+                  'git worktree add ../.worktrees/x/Lambent -b x origin/main', 'git push -u origin set'):
+            self.assertIsNone(self.g.bash(c, self.app), c)
+
+    def test_git_in_worktrees(self):
+        for where in (self.wt, self.claude_wt):
+            for c in ('git commit -m x', 'git add a.txt', 'git rebase origin/main'):
+                self.assertIsNone(self.g.bash(c, where), (c, where))
+
+    def test_edits(self):
+        self.assertEqual(self.g.edit(os.path.join(self.app, 'src', 'new.cpp')), self.msg)
+        self.assertIsNone(self.g.edit(os.path.join(self.wt, 'src', 'new.cpp')))
+        self.assertIsNone(self.g.edit(os.path.join(self.claude_wt, 'x.md')))
+        self.assertIsNone(self.g.edit(os.path.join(self.outside, 'x.md')))  # not beside workspace/
+
+    def test_a_new_repository_takes_its_first_commit(self):
+        self.assertIsNone(self.g.bash('git commit -m "feat: create Fresh"', self.new))
+
+
 class Workspace(Case):
     repo = workspace
 

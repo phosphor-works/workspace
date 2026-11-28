@@ -8,7 +8,10 @@
 #   tools/setup
 #
 # 1. Clones every repo in workspace.repos that is not there yet, beside this
-#    one. A checkout that exists is left as it is.
+#    one. Then it fast-forwards each main checkout that is on main with no
+#    change to origin/main. Every session shares these checkouts, and works in
+#    worktrees of its own (tools/change start). A checkout that is on another
+#    branch, has changes or cannot fast-forward is named and left as it is.
 # 2. Registers this checkout as the "phosphor-works" Claude Code plugin
 #    marketplace, at user scope. Each repo's .claude/settings.json names the
 #    GitHub marketplace of the same name. The local one takes its place, so the
@@ -32,6 +35,23 @@ if ! command -v vcs >/dev/null 2>&1; then
 fi
 echo "== Cloning the repos that are missing"
 vcs import --skip-existing --input "$here/workspace.repos" "$root"
+
+echo "== Bringing the main checkouts up to date"
+for git_dir in "$root"/*/.git; do
+    [ -d "$git_dir" ] || continue  # a linked worktree has a .git file
+    repo=$(dirname "$git_dir")
+    name=$(basename "$repo")
+    branch=$(git -C "$repo" branch --show-current)
+    if [ "$branch" != main ]; then
+        echo "$name: on $branch, not main. Work belongs in a worktree: move it there, then git switch main."
+    elif [ -n "$(git -C "$repo" status --porcelain)" ]; then
+        echo "$name: has changes, left as it is."
+    elif git -C "$repo" fetch --quiet origin main && git -C "$repo" merge --quiet --ff-only origin/main 2>/dev/null; then
+        echo "$name: main at $(git -C "$repo" rev-parse --short HEAD)"
+    else
+        echo "$name: main cannot fast-forward to origin/main, left as it is."
+    fi
+done
 
 if ! command -v claude >/dev/null 2>&1; then
     echo "Claude Code is not installed: skipping the plugins."

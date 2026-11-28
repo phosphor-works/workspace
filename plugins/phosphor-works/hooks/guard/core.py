@@ -66,6 +66,9 @@ GIT_VALUE_OPTIONS = ('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--c
 # git subcommands that change a repository: refused in a protected sibling repository
 GIT_WRITES = {'add', 'stage', 'commit', 'push', 'rm', 'mv', 'reset', 'checkout', 'switch', 'rebase', 'merge',
               'cherry-pick', 'revert', 'tag', 'restore', 'stash', 'apply', 'am'}
+# Refused in the main checkout of a phosphor-works repository, which every session shares and which stays on main.
+# push is not here: a branch made in a worktree can be pushed from anywhere. checkout and switch to main pass.
+MAIN_CHECKOUT_WRITES = GIT_WRITES - {'push'}
 
 
 class Command:
@@ -290,6 +293,31 @@ def main_checkout(repo):
     return os.path.dirname(common) if os.path.basename(common) == '.git' else repo
 
 
+def existing_dir(path):
+    """PATH, or its nearest parent that exists as a directory."""
+    path = os.path.realpath(path)
+    while path != '/' and not os.path.isdir(path):
+        path = os.path.dirname(path)
+    return path
+
+
+def suite_main_checkout(directory):
+    """(name, top) when DIRECTORY is in the main checkout of a phosphor-works repository, else None. A repository
+    of the suite sits beside workspace/, which holds workspace.repos. A linked worktree (its .git is a file) is not a
+    main checkout, and neither is a repository with no commit yet (a new one, before its first commit)."""
+    top = toplevel(existing_dir(directory))
+    if not top or not os.path.isdir(os.path.join(top, '.git')):
+        return None
+    if not os.path.isfile(os.path.join(os.path.dirname(top), 'workspace', 'workspace.repos')):
+        return None
+    try:
+        born = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', 'HEAD'], capture_output=True, timeout=5,
+                              cwd=top).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        born = True
+    return (os.path.basename(top), top) if born else None
+
+
 def toplevel(directory):
     """The top of the git working tree that holds DIRECTORY, or None."""
     try:
@@ -361,6 +389,10 @@ MESSAGES = {
     'install': ('Never install or uninstall the build (cmake --install, the install or uninstall target, '
                 'cmake_install.cmake). The user installs it. Only an install into a temporary directory '
                 '(--prefix /tmp/... or DESTDIR=/tmp/... on the command itself) is allowed.'),
+    'main_checkout': ('{top} is the main checkout of {name}. Every session shares it, so it stays on main and no '
+                      'session changes it. Work in a worktree of your own: workspace/tools/change start NAME {name} '
+                      '(then tools/change path NAME), or git -C {top} worktree add ../.worktrees/NAME/{name} -b NAME '
+                      'origin/main.'),
     'sibling': ('{path} is in {name}, which changes only through its own branch and pull request. Tell the user '
                 'what it needs and why.'),
     'generated': '{rel} is generated. Change its source, then run: {command}',
@@ -470,6 +502,8 @@ class Guard:
     def edit(self, path):
         if name := self.sibling(path):
             return self.message('sibling', path=path, name=name)
+        if shared := suite_main_checkout(os.path.dirname(os.path.realpath(path))):
+            return self.message('main_checkout', name=shared[0], top=shared[1])
         real = os.path.realpath(path)
         project = os.path.realpath(self.project) + '/'
         if not real.startswith(project):
@@ -620,6 +654,11 @@ class Guard:
             for d in directories:
                 if d is not UNKNOWN and (name := self.sibling(d)):
                     return self.message('sibling', path=d, name=name)
+        to_main = sub in ('switch', 'checkout') and [a for a in rest if not a.startswith('-')] == ['main']
+        if sub in MAIN_CHECKOUT_WRITES and not to_main:
+            for d in directories:
+                if d is not UNKNOWN and (shared := suite_main_checkout(d)):
+                    return self.message('main_checkout', name=shared[0], top=shared[1])
         if sub in ('add', 'stage'):
             paths, broad, force = [], False, False
             for k, a in enumerate(rest):

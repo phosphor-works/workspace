@@ -22,11 +22,11 @@ or with --title and --body-file. It then writes a "Change set" section into the 
 every pull request of the set, which lists all of them. Run push again after a
 repository joins the set, and every pull request lists it.
 
-start switches a checkout to NAME only when it is on main with no change. A checkout on
-another branch, or with any change (untracked files too), is another piece of work, so
-start leaves it alone and makes NAME in a worktree, ../.worktrees/NAME/REPO (with / in
-NAME as -). The other commands find each repository's branch where it is
-checked out. Edit the files in the directory that path prints.
+Every session shares the main checkouts (../REPO), which stay on main: the command guard
+refuses a commit, a branch switch or an edit there. start makes NAME in a worktree of each
+REPO, ../.worktrees/NAME/REPO (with / in NAME as -), and with workspace in the set the
+superbuild of that worktree builds the set. The other commands find each repository's
+branch where it is checked out. Edit the files in the directory that path prints.
 
 pin moves every repository of the set that pins DEP (a phosphor-works repository, by
 commit archive) to COMMIT: the commit, the archive's SHA-256 and its Nix SRI hash in
@@ -191,18 +191,11 @@ def cmd_start(args):
             print(f'{repo}: already has {args.name}')
             continue
         git(repo, 'fetch', '--quiet', 'origin', 'main')
-        # A checkout on another branch, or with any change (untracked files too), is another piece of work,
-        # maybe of another session: never switch it.
-        current = git(repo, 'branch', '--show-current').stdout.strip()
-        if current != 'main' or git(repo, 'status', '--porcelain').stdout.strip():
-            where = worktree_dir(repo, args.name)
-            where.parent.mkdir(parents=True, exist_ok=True)
-            git(repo, 'worktree', 'add', '--quiet', '-b', args.name, str(where), 'origin/main')
-            why = f'is on {current}' if current != 'main' else 'has changes'
-            print(f'{repo}: {why}, so {args.name} is in the worktree {where}, from origin/main')
-            continue
-        git(repo, 'switch', '--quiet', '-c', args.name, 'origin/main')
-        print(f'{repo}: on {args.name}, from origin/main')
+        # Every session shares the main checkouts, which stay on main: a change set lives in worktrees.
+        where = worktree_dir(repo, args.name)
+        where.parent.mkdir(parents=True, exist_ok=True)
+        git(repo, 'worktree', 'add', '--quiet', '-b', args.name, str(where), 'origin/main')
+        print(f'{repo}: {args.name} in {where}, from origin/main')
     return 0
 
 
@@ -413,10 +406,10 @@ def cmd_clean(args):
             print(f'{repo}: removed the worktree {where}')
         if checkout(repo, name) == repo_dir(repo) and \
                 git(repo, 'branch', '--show-current').stdout.strip() == name:
+            # A set from before the worktrees: put the main checkout back on main.
             if git(repo, 'status', '--porcelain').stdout.strip():
                 print(f'{repo}: {name} is checked out in {repo_dir(repo)} with changes, kept the branch')
                 continue
-            # Back to main at origin/main. Local main has no work of its own: work is on branches.
             git(repo, 'fetch', '--quiet', 'origin', 'main')
             git(repo, 'switch', '--quiet', '-C', 'main', 'origin/main')
             print(f'{repo}: {repo_dir(repo)} is on main again, at origin/main')

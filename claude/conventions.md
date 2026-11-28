@@ -23,8 +23,8 @@ of order.
   builds one app against the sibling libraries. Each preset has an `-asan` twin.
 - A change that spans repositories is a change set: one branch name in each repository that it touches.
   `workspace/tools/change` makes the branches, opens the pull requests and links them (`start`, `push`), and shows
-  the set (`status`). A checkout that is on another branch or has changes belongs to other work: `start` makes the
-  branch in a worktree under `../.worktrees/`, and `path` says where each branch is checked out. Merge the
+  the set (`status`). `start` makes the branch in a worktree of each repository, `../.worktrees/<set>/<repo>`, and
+  `path` says where each one is. Merge the
   libraries first. Then move the pins to the merged commit with `tools/change pin LIBRARY COMMIT`: it changes the
   VERSION, URL, FILE and SHA256 together in `cmake/<Project>Dependencies.cmake`, and the same archive in each Nix
   or packaging recipe. `tools/change clean` removes the worktrees and branches of a merged set. `-DCPM_<library>_SOURCE=<dir>` builds an app against a local checkout before the pin moves.
@@ -76,6 +76,10 @@ of order.
   built only with an option that is off by default (`PHOSPHOR_LIBS_BUILD_EXAMPLES`,
   `PHOSPHOR_SHELL_LIBS_BUILD_EXAMPLES`), so CI and the apps never build them. A test that needs an example builds it
   as its own fixture or reads it as data, so the example cannot fall behind.
+- Every session works in worktrees of its own: `workspace/tools/change start NAME REPO...` makes them, also for a
+  change in one repository. The main checkouts (`../<repo>`) are shared by every session and stay on `main`, up to
+  date through `workspace/tools/setup`. The command guard refuses a commit, a branch switch or an edit there. Run
+  the superbuild of a set from its workspace worktree, or with `-DWORKSPACE_CHANGE_SET=<set>`.
 - Work on a branch. Never push to `main`. Stage files by name, never with `git add -A` or `git add .`.
 - Land work through a pull request, and merge your own pull request when every check passes. A flaky check gets a
   root-cause fix, not a re-run. Every repository merges by rebase only, so each commit of a pull request lands on
