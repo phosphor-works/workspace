@@ -145,6 +145,9 @@ def failed_log(owner, repo, link, lines=25):
     errors = [row for row in rows
               if re.search(r'error|:\d+:\d+: warning:|FAILED|\*\*\*Failed|\((Failed|Timeout|SEGFAULT)\)', row)
               and not re.search(r'^(\S+Z )?-- |echo "::error::', row)]
+    # The runner's closing "Process completed with exit code N" says nothing: without another match, show the lines
+    # before it, where the step printed why it failed.
+    errors = [row for row in errors if 'Process completed with exit code' not in row]
     picked = errors[-lines:] if errors else rows[-lines:]
     return '\n'.join('      ' + re.sub(r'^\S+Z ', '', row)[:200] for row in picked)
 
