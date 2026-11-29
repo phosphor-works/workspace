@@ -106,7 +106,7 @@ Gates that iterate every bundled pack:
   pins the shared overlay header's UBO layout that all of them depend on.
 - `test_strip_pack_contract`: a `strip` pack must be identity at zero motion, must not paint
   the gap, must stay inside the edge band. Built only with `USE_KDE_FRAMEWORKS=ON` and
-  `BUILD_KWIN_EFFECT=ON`.
+  `PLASMAZONES_BUILD_KWIN_EFFECT=ON`.
 - `shader_validate_bundled`, `shader_validate_animations`, `shader_validate_surface`,
   `shader_validate_pointer`.
 

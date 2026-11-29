@@ -85,7 +85,7 @@ scaffold), then the pins in PlasmaZones.
 
 Run these from the PlasmaZones worktree. Its `dev` preset builds `build/` with tools on. The checker
 `phosphor-pack-validate` comes from the pinned phosphor-engine-libs tree and is in the default build. The renderer
-needs `BUILD_TOOLS=ON`.
+needs `PLASMAZONES_BUILD_TOOLS=ON`.
 
 ```bash
 python3 $PACKS/scripts/check.py
@@ -106,7 +106,7 @@ PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 scripts/check-conventions.py --rules pa
   section 0 says.
 - `SHARED_PARAM_TEXT` in `scripts/conventions_shared_text.py` lists params resolved once per chain (`roundBottomCorners`
   on surface packs). Copy that description verbatim. A new chain-resolved param joins the table.
-- `test_strip_pack_contract`, which the regex selects, needs `BUILD_KWIN_EFFECT`.
+- `test_strip_pack_contract`, which the regex selects, needs `PLASMAZONES_BUILD_KWIN_EFFECT`.
 
 ## Preview
 
