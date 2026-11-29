@@ -25,9 +25,9 @@ repositories:
     type: git
     url: git@github.com:phosphor-works/phosphor-components.git
     version: main
-  phosphor-surface-packs:
+  phosphor-shader-packs:
     type: git
-    url: git@github.com:phosphor-works/phosphor-surface-packs.git
+    url: git@github.com:phosphor-works/phosphor-shader-packs.git
     version: main
   # Apps
   PlasmaZones:

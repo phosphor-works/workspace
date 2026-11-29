@@ -24,7 +24,7 @@ PlasmaZones places windows from a daemon (`plasmazonesd`) and draws overlays, an
 
 - **Where the time can go.**
   - The effect's per-frame hooks (`prePaintScreen`, `prePaintWindow`, `paintWindow`, the animator in `plasmazones/kwin-effect/compositor/`) run once per output per vsync on KWin's main thread. Work there that does not depend on the frame belongs in a signal handler or a cache.
-  - Shader passes (`../phosphor-libs/libs/phosphor-rendering`, `phosphor-shaders`, the packs under `plasmazones/data/`) cost GPU time per pixel on the compositor path.
+  - Shader passes (`../phosphor-libs/libs/phosphor-rendering`, `phosphor-shaders`, the packs of ../phosphor-shader-packs) cost GPU time per pixel on the compositor path.
   - The daemon's placement path: the three engines (`phosphor-snap-engine`, `phosphor-tile-engine` with Luau through `phosphor-tiles`/`phosphor-scripting`, `phosphor-scroll-engine`), window tracking, and relayouts triggered by every open, close, move and screen change.
   - D-Bus between effect and daemon. A synchronous call on the compositor thread stalls frames for the round trip.
   - Layer-shell overlays and the settings and editor QML.

@@ -28,14 +28,13 @@ These flags are read from the request text; nothing parses them, so do not look 
 parser.
 
 - `--into user` (default): prototype in ignored `scratchpad/<theme>/`, laid out as
-  `references/validation.md` section 0 prescribes (a `plasmazones/data/<family>/` tree with the shared
-  helpers symlinked in, so the gates run unchanged), then deliver packs to
-  `~/.local/share/phosphor-works/...` (surface packs to `~/.local/share/phosphor-works/shaders/surface/`).
+  `references/validation.md` section 0 prescribes (a `packs/<family>/` and `curves/` tree like
+  phosphor-shader-packs, with the shared helpers symlinked in, so the gates run unchanged), then deliver packs to
+  `~/.local/share/phosphor-works/shaders/<family>/` and curves to `~/.local/share/phosphor-works/curves/`.
   Local skill tests stay out of bundled inventories.
-- `--into repo`: explicitly requested bundled packs go under
-  `plasmazones/data/animations|overlays|curves`, licensed and test-gated like bundled packs. Surface
-  packs go to `../phosphor-surface-packs/packs/` as a pull request there, followed by a pin bump here.
-  Prototype in scratchpad first. Respect an existing destination supplied by the user.
+- `--into repo`: explicitly requested bundled packs go under `packs/<family>/` and `curves/` of a
+  phosphor-shader-packs worktree, licensed and checked like the packs there, as a pull request there,
+  followed by a pin bump in PlasmaZones and every recipe. Prototype in scratchpad first. Respect an existing destination supplied by the user.
 - `--scope full` (default) builds every row of the coverage matrix. `minimal` builds only
   the rows marked core (seven pack rows plus the curves and profiles).
 - `--name` overrides the theme slug derived from the description.
@@ -44,7 +43,7 @@ parser.
 
 | file | when |
 |---|---|
-| `references/animations.md` | before any `plasmazones/data/animations` pack |
+| `references/animations.md` | before any animation pack |
 | `references/overlays-surface.md` | before the overlay or any surface pack |
 | `references/profiles.md` | before curves and sets |
 | `references/validation.md` | before claiming anything works |

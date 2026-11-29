@@ -7,16 +7,16 @@ Read by `phosphor-works:shader-reviewer` in addition to its own instructions.
 
 ## Partition coverage
 
-- Shader source (`.glsl`, `.frag`, `.vert`) in `plasmazones/data/overlays`, `plasmazones/data/animations`, `plasmazones/data/pointer`, the surface packs (`../phosphor-surface-packs/packs`), `../phosphor-libs/libs/phosphor-shaders`, and shader-pack metadata JSON.
+- Shader source (`.glsl`, `.frag`, `.vert`) in the packs of phosphor-shader-packs (`../phosphor-shader-packs/packs/<family>`, pinned by `cmake/PlasmaZonesDependencies.cmake`), `../phosphor-libs/libs/phosphor-shaders`, and shader-pack metadata JSON.
 - The KWin effect and the overlay, animation, surface and pointer shader packs. Whole shader themes also have `plasmazones:shader-art-director`, `plasmazones:shader-material-reviewer` and `plasmazones:shader-motion-reviewer`.
 - Evidence example: "`migrateWindowTo` rewrites the live screen but carries the zone (SnapState.cpp:430-441)" is a finding. "The capture is stale because it never re-homes" is a hypothesis.
 
 ## The four shader families (do not mix their contracts)
 
-- **Overlays** (`plasmazones/data/overlays/**`, per-zone visuals): the shared prologue from `plasmazones/data/overlays/shared/`. `common.glsl` is auto-prologued, plus `audio.glsl`, `depth.glsl`, `textures.glsl`, `wallpaper.glsl`, `multipass.glsl`, `flow-noise.glsl`, `logo-drift.glsl`, `zone.vert`.
-- **Animations** (`plasmazones/data/animations/**`, window and desktop transitions): `animation_uniforms.glsl`, `easing.glsl`, `noise.glsl`, `audio.glsl`, `old_content.glsl`, `desktop_transition.glsl`, `anchor_remap.glsl`, `bmw_compat.glsl`, `strip_transition.glsl`, `animation.vert`.
-- **Surface** (`../phosphor-surface-packs/packs/**` in phosphor-surface-packs, pinned by `cmake/PlasmaZonesDependencies.cmake`, decoration and backdrop chains): `surface_uniforms.glsl`, `surface_lib.glsl`, `surface_audio.glsl`, the blur, backdrop, color, noise and multipass helpers, `gaussian_h/v.frag`, the `kawase_down_*`/`kawase_up_*` blur passes, `surface.vert`.
-- **Pointer** (`plasmazones/data/pointer/**`, cursor trails and click effects): `pointer_uniforms.glsl`, `pointer_lib.glsl`, `pointer_noise.glsl`, `pointer_multipass.glsl`, `pointer.vert`. The canvas is the whole output in device pixels. `reach` bounds the damage, and a `kTrailSeconds` constant must equal the metadata's `trailSeconds`.
+- **Overlays** (`packs/overlay/**`, per-zone visuals): the shared prologue from `packs/overlay/shared/`. `common.glsl` is auto-prologued, plus `audio.glsl`, `depth.glsl`, `textures.glsl`, `wallpaper.glsl`, `multipass.glsl`, `flow-noise.glsl`, `logo-drift.glsl`, `zone.vert`.
+- **Animations** (`packs/animation/**`, window and desktop transitions): `animation_uniforms.glsl`, `easing.glsl`, `noise.glsl`, `audio.glsl`, `old_content.glsl`, `desktop_transition.glsl`, `anchor_remap.glsl`, `bmw_compat.glsl`, `strip_transition.glsl`, `animation.vert`.
+- **Surface** (`packs/surface/**`, decoration and backdrop chains): `surface_uniforms.glsl`, `surface_lib.glsl`, `surface_audio.glsl`, the blur, backdrop, color, noise and multipass helpers, `gaussian_h/v.frag`, the `kawase_down_*`/`kawase_up_*` blur passes, `surface.vert`.
+- **Pointer** (`packs/pointer/**`, cursor trails and click effects): `pointer_uniforms.glsl`, `pointer_lib.glsl`, `pointer_noise.glsl`, `pointer_multipass.glsl`, `pointer.vert`. The canvas is the whole output in device pixels. `reach` bounds the damage, and a `kTrailSeconds` constant must equal the metadata's `trailSeconds`.
 
 ## Contracts
 
@@ -27,14 +27,14 @@ Read by `phosphor-works:shader-reviewer` in addition to its own instructions.
 - **HDR and colour management**: final colour goes through the `PZ_FINALIZE_COLOR` hook. NEVER `sourceEncodingToNitsInDestinationColorspace` (it double-tonemaps).
 - **Multipass**: buffer passes use the `builtin:` buffer token convention through the family's multipass helper. Surface chain fold caching is keyed on shader introspection (a PREFIX property), never on the pack id.
 - **GPU cost**: the effect does multiple full-canvas draws per decorated window per frame.
-- **Overlay scale contract (PR #841).** Every length an overlay pack expresses in logical px must reach device px through the shared helpers in `plasmazones/data/overlays/shared/common.glsl`: `zoneSdf()` for the corner radius, `zoneBorderWidth()` for the border, `zoneLen()` for every other length measured against a zone edge (glow reach, edge fade, travelling rings), `zoneStrokeWidth()` for a stroke derived by scaling the border down, and `zoneEdgeBand()` for an effect that only sits near the edge and must not die when the border is set to 0. A raw device-px constant beside one of those IS a finding, because the two then drift apart on a scaled display. `pxScale()` is 1080p-relative and answers a different question, so it belongs only to full-screen background patterns. Per-pack `max(radius, N)` corner floors are forbidden. `zoneFillColors[i].rgb` is PREMULTIPLIED by the zone's opacity, so a tint must go through `zoneFillHue()`. `zoneBorderColors[i]` is not premultiplied.
+- **Overlay scale contract (PR #841).** Every length an overlay pack expresses in logical px must reach device px through the shared helpers in `packs/overlay/shared/common.glsl`: `zoneSdf()` for the corner radius, `zoneBorderWidth()` for the border, `zoneLen()` for every other length measured against a zone edge (glow reach, edge fade, travelling rings), `zoneStrokeWidth()` for a stroke derived by scaling the border down, and `zoneEdgeBand()` for an effect that only sits near the edge and must not die when the border is set to 0. A raw device-px constant beside one of those IS a finding, because the two then drift apart on a scaled display. `pxScale()` is 1080p-relative and answers a different question, so it belongs only to full-screen background patterns. Per-pack `max(radius, N)` corner floors are forbidden. `zoneFillColors[i].rgb` is PREMULTIPLIED by the zone's opacity, so a tint must go through `zoneFillHue()`. `zoneBorderColors[i]` is not premultiplied.
 
 ## Licensing homes
 
-- LGPL-2.1-or-later: `../phosphor-libs/libs/phosphor-shaders/**`, the shared easing and noise helpers such as `plasmazones/data/animations/shared/easing.glsl`, and the PlasmaZones-original shaders in `plasmazones/data/animations/**` and `plasmazones/data/pointer/**`, so a third-party pack can build on them.
+- REUSE governs phosphor-shader-packs, and each shader states its license in its header.
+- LGPL-2.1-or-later: `../phosphor-libs/libs/phosphor-shaders/**`, the shared contracts of the surface, animation and pointer families, and their original shaders, so a third-party pack can build on them.
 - GPL-3.0-or-later ONLY where upstream copyleft is incorporated: the Burn-My-Windows ports and their `shared/bmw_compat.glsl` shim, and the niri `honeycomb` port. These also carry a second `SPDX-FileCopyrightText` crediting the upstream author.
-- `plasmazones/data/overlays/**` is currently GPL and has not been normalized, so follow the existing header there.
-- The surface packs are mixed and carry their own REUSE licensing in phosphor-surface-packs.
+- The whole overlay family (`packs/overlay/**`) and seven surface `.frag` files are GPL-3.0-or-later, so follow the existing header there.
 
 ## Known past-bug shapes (from prior audits)
 

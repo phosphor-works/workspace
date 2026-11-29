@@ -5,14 +5,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Overlay (zone) and surface (decoration) pack contracts
 
-Source of truth: `plasmazones/data/overlays/shared/common.glsl`, `plasmazones/src/runtime/rendering/zoneentryscaffold.cpp`,
-`../phosphor-libs/data/schemas/shader-metadata.schema.json`; `../phosphor-surface-packs/packs/shared/surface_uniforms.glsl`,
-`../phosphor-surface-packs/packs/shared/surface_lib.glsl`, `../phosphor-libs/libs/phosphor-surface/include/PhosphorSurface/SurfaceShaderEffect.h`,
+Source of truth: `../phosphor-shader-packs/packs/overlay/shared/common.glsl`,
+`../phosphor-engine-libs/libs/phosphor-zone-rendering/src/zoneentryscaffold.cpp`,
+`../phosphor-libs/data/schemas/shader-metadata.schema.json`; `../phosphor-shader-packs/packs/surface/shared/surface_uniforms.glsl`,
+`../phosphor-shader-packs/packs/surface/shared/surface_lib.glsl`, `../phosphor-libs/libs/phosphor-surface/include/PhosphorSurface/SurfaceShaderEffect.h`,
 `../phosphor-libs/data/schemas/surface-metadata.schema.json`. Read the two shared headers before writing.
 
 | | overlay | surface |
 |---|---|---|
-| dir | `plasmazones/data/overlays/<id>/` | `../phosphor-surface-packs/packs/<id>/` (phosphor-surface-packs, then a pin bump here) |
+| dir | `packs/overlay/<id>/` of phosphor-shader-packs | `packs/surface/<id>/` of phosphor-shader-packs |
 | files | `metadata.json`, `effect.frag`, optional `passN.frag` | `metadata.json`, `effect.frag`, optional `passN.frag`, optional vertex shader, up to three `textures` |
 | licence header | `GPL-3.0-or-later` | mixed tree: LGPL for a new PlasmaZones-original pack, but the bundled backdrop packs (blur, glass, frosted-glass, rippled-glass, rain-glass, duotone, mosaic) are `GPL-3.0-or-later`; follow the closest sibling and CLAUDE.md "License" |
 | entry | `vec4 pZone(ZoneCtx z)` or `vec4 pImage(vec2 fragCoord)` | `vec4 pSurface(vec2 uv)` |
