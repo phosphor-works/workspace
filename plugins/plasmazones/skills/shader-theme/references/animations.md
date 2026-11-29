@@ -3,10 +3,10 @@ SPDX-FileCopyrightText: 2026 Phosphor Works Team
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
-# Animation pack contract (`plasmazones/data/animations/<id>/`)
+# Animation pack contract (`packs/animation/<id>/` of phosphor-shader-packs)
 
 Source of truth: `../phosphor-libs/libs/phosphor-animation/src/animationshadereffect.cpp` (`fromJson`),
-`plasmazones/data/animations/shared/animation_uniforms.glsl`, `../phosphor-libs/data/schemas/animation-metadata.schema.json`,
+`../phosphor-shader-packs/packs/animation/shared/animation_uniforms.glsl`, `../phosphor-libs/data/schemas/animation-metadata.schema.json`,
 `plasmazones/tests/unit/ui/shaders/test_animation_shader_param_wiring.cpp`. Re-read those if anything here
 looks stale; the tests are the bar bundled packs must clear.
 
@@ -19,7 +19,7 @@ looks stale; the tests are the bar bundled packs must clear.
 <id>/*.png             only when declared under "textures" (max 3)
 ```
 
-No `preview.png`. Previews are rendered live by the settings app. `plasmazones/data/animations/shared/`
+No `preview.png`. Previews are rendered live by the settings app. `packs/animation/shared/`
 is skipped by every scanner; never put a pack there.
 
 Runtime user dir: `~/.local/share/phosphor-works/shaders/animations/<id>/`. Discovery is a directory

@@ -9,78 +9,65 @@ Run every gate. A gate you skipped is a claim you cannot make. Report each one's
 
 ## 0. Where the packs live while you work
 
-Both the schema script and the shader validator locate their inputs by directory shape: the
-script only validates files matching `plasmazones/data/<family>/*/metadata.json` under its `--root`, and
-the validator detects a pack's family from the sibling `shared/` directory and resolves
-includes from it. A pack dropped loose in `scratchpad/<theme>/` FAILS gate 1 loudly (the script
-names each unmatched path and exits 1) and fails gate 2's detection. So the scratchpad mirrors the
-repo's `plasmazones/data/` layout, with the shared pieces symlinked in:
+Run every command from the PlasmaZones worktree. The packs belong to phosphor-shader-packs, and
+the gates locate them by directory shape. The checker `phosphor-pack-validate` detects a pack's
+family from the sibling `shared/` directory and resolves includes from it. The schema script
+reads the pack metadata and curves from the tree that `PHOSPHOR_SHADER_PACKS_DIR` names, which
+must hold `packs/<family>/shared/` for each family and `curves/`. So the scratchpad mirrors the
+phosphor-shader-packs layout, with each family's shared pieces linked from the pinned tree:
 
 ```bash
-T=scratchpad/<theme>
-mkdir -p $T/plasmazones/data/{animations,overlays,curves} $T/surface-packs \
+T=$PWD/scratchpad/<theme>
+mkdir -p $T/packs/{surface,animation,overlay,pointer} $T/curves \
          $T/renders $T/sets/{motionsets,decorationsets,overlaysets}
-ln -sfn ../../../../plasmazones/data/schemas $T/plasmazones/data/schemas
-# The shared schemas come from the pinned phosphor-libs tree. The script finds it from
-# the pin file under --root, which a scratchpad has none of, so name the tree outright.
-export PHOSPHOR_LIBS_DIR=$(python3 scripts/pinned_phosphor_libs.py)
-for f in animations overlays; do ln -sfn ../../../../../plasmazones/data/$f/shared $T/plasmazones/data/$f/shared; done
-# Surface packs belong to phosphor-surface-packs, not this repository. Their scratchpad is a
-# packs directory of its own, with the pinned packs' shared/ linked in, and the schema gate
-# reads it through PHOSPHOR_SURFACE_PACKS_DIR.
-ln -sfn "$(python3 scripts/pinned_surface_packs.py)/shared" $T/surface-packs/shared
-export PHOSPHOR_SURFACE_PACKS_DIR=$PWD/$T/surface-packs
-S=$T/surface-packs
+PINNED=$(python3 scripts/pinned_shader_packs.py)
+for f in surface animation overlay pointer; do ln -sfn $PINNED/packs/$f/shared $T/packs/$f/shared; done
+export PHOSPHOR_SHADER_PACKS_DIR=$T
 ```
 
-Two schema roots, not one: the libraries' schemas, the shader-family metadata and curve
-schemas among them, live in `data/schemas/` of the pinned phosphor-libs tree (`PHOSPHOR_LIBS_DIR`
-above), while `plasmazones/data/schemas/` holds the PlasmaZones-only ones. `SCHEMA_MAP` in `scripts/validate-json-schemas.py` names
-which root each schema is in. `validate-json-schemas.py` checks every mapped
-schema exists before it filters to the files you named, so a single missing root fails the
-gate outright rather than skipping.
-
-Packs go in `$T/plasmazones/data/<family>/<id>/` (surface packs in `$S/<id>/`), curves in
-`$T/plasmazones/data/curves/`, set files in `$T/sets/<kind>/`. Every gate below is written
-against `$P`, which is `$T/plasmazones/data` while the packs are in the scratchpad (the
-default, and the whole run for `--into user`) and `plasmazones/data` after they have been
-copied into the repo for `--into repo`:
+Packs go in `$T/packs/<family>/<id>/`, curves in `$T/curves/`, set files in `$T/sets/<kind>/`.
+For `--into repo`, the packs go into a phosphor-shader-packs worktree instead. Then
+`PHOSPHOR_SHADER_PACKS_DIR` names that worktree. Every gate below is written against `$P`:
 
 ```bash
-P=$T/plasmazones/data      # scratchpad, or --into user
-P=plasmazones/data         # after the --into repo copy
+P=$T/packs                                  # scratchpad, or --into user
+P=<phosphor-shader-packs worktree>/packs    # --into repo
 ```
+
+`$T` and `$P` are absolute paths. The schemas live in `data/schemas/` of the pinned
+phosphor-libs tree, which the script finds from the PlasmaZones pin file.
 
 ## 1. Schema (fast, author-time)
 
 ```bash
-python3 scripts/validate-json-schemas.py --root $T plasmazones/data/animations/<id>/metadata.json plasmazones/data/overlays/<id>/metadata.json $PWD/$S/<id>/metadata.json plasmazones/data/curves/<theme>-settle.json plasmazones/data/curves/<theme>-release.json
+python3 scripts/validate-json-schemas.py $P/animation/<id>/metadata.json $P/overlay/<id>/metadata.json \
+    $P/surface/<id>/metadata.json $P/../curves/<theme>-settle.json $P/../curves/<theme>-release.json
 ```
-The surface pack is the exception to what follows: it is matched against the packs directory
-PHOSPHOR_SURFACE_PACKS_DIR names, so it is passed as an absolute path.
-This is the one gate that does NOT take `$P`: the script resolves a relative file argument
-against `--root`, not against the working directory, so the paths are written `plasmazones/data/...`
-whichever root is in force (`--root $T` for the scratchpad; drop the flag once the packs are
-in the repo's `plasmazones/data/`). A scratchpad-phase `$P/` prefix (`$T/plasmazones/data/...`), or any other cwd-relative
-path outside `plasmazones/data/<family>/`, is resolved under the root and lands outside every mapped
-glob, which the script reports as `<path>: matched no mapped schema glob` with exit 1;
-once `P=plasmazones/data` the two spellings coincide. The last line of output reads `OK (N file(s) validated)`:
-N MUST equal the number of files you passed. A file outside `<root>/plasmazones/data/<family>/*/` is
-named in a failure line rather than skipped quietly, so `0 file(s)` alongside a non-zero
-exit means the paths or the layout are wrong, not that the files are fine. With no file args and no `--root` it validates every mapped file under
-the repo's `plasmazones/data/`.
 
-## 2. Shader compile: `plasmazones-shader-validate`
+The script matches each absolute path against the globs of its `SCHEMA_MAP`, which name the tree
+in `PHOSPHOR_SHADER_PACKS_DIR`. The last line of output reads `OK (N file(s) validated)`. N MUST
+equal the number of files you passed. A file that no glob matches is named in a failure line,
+with exit 1. With no file arguments, the script validates every mapped file, the whole tree in
+`PHOSPHOR_SHADER_PACKS_DIR` included.
 
-Binary: `build/bin/plasmazones-shader-validate` (built by the default target). Needs `glslang`
-or `glslangValidator` on PATH for animation, surface and pointer packs, and HARD-FAILS without it.
+Then check the prose of the metadata and curves:
 
 ```bash
-build/bin/plasmazones-shader-validate --animation $P/animations/<id>
-build/bin/plasmazones-shader-validate --overlay   $P/overlays/<id>
-build/bin/plasmazones-shader-validate --surface   $S/<id>
-# or auto-detect on several packs at once (the sibling shared/ symlink is what makes detection work):
-build/bin/plasmazones-shader-validate $P/animations/<a> $P/overlays/<b> $S/<c>
+python3 scripts/check-conventions.py --rules pack-data-prose,shared-param-text
+```
+
+## 2. Shader compile: `phosphor-pack-validate`
+
+Binary: `build/bin/phosphor-pack-validate`, built by the default target from the pinned
+phosphor-engine-libs tree. Needs `glslang` or `glslangValidator` on PATH for animation, surface
+and pointer packs, and HARD-FAILS without it.
+
+```bash
+build/bin/phosphor-pack-validate --animation $P/animation/<id>
+build/bin/phosphor-pack-validate --overlay   $P/overlay/<id>
+build/bin/phosphor-pack-validate --surface   $P/surface/<id>
+# or auto-detect on several packs at once (the sibling shared/ link is what makes detection work):
+build/bin/phosphor-pack-validate $P/animation/<a> $P/overlay/<b> $P/surface/<c>
 ```
 Exit 0 = all OK, 1 = errors, 2 = usage. It checks metadata parse, appliesTo tokens, param
 types/ids and slot budget, texture paths, buffer shaders, the strip and main() entry
@@ -96,9 +83,10 @@ compilation alone does not establish correct rendering or motion.
 `--emit-preamble` writes a `p_generated.glsl` sidecar for editor autocomplete. It is
 gitignored; delete it before handing over anyway.
 
-## 3. The bundled-tree tests (only when the packs live under `plasmazones/data/`)
+## 3. The bundled-tree tests (only for `--into repo`)
 
-Configure once with `-DBUILD_TESTING=ON`, build with `-j3`, then:
+These tests read the pinned packs. To run them against the phosphor-shader-packs worktree, configure
+once with `-DBUILD_TESTING=ON -DCPM_phosphor-shader-packs_SOURCE=<worktree>`, build with `-j3`, then:
 
 ```bash
 ctest --test-dir build -N | grep -E 'strip_pack_contract|shell_chrome'   # both are conditional targets, see below
@@ -176,12 +164,12 @@ present tense, reverse leg described.
 ## 6. Live smoke test (when the user's session is available)
 
 Install into the user dirs (never `cmake --install`, never sudo). `$P` is the scratchpad
-copy for `--into user`, the repo copy after `--into repo`:
+copy for `--into user`, the phosphor-shader-packs worktree after `--into repo`:
 ```bash
-cp -r $P/animations/<id> ~/.local/share/phosphor-works/shaders/animations/
-cp -r $P/overlays/<id>   ~/.local/share/phosphor-works/shaders/overlays/
-cp -r $S/<id>            ~/.local/share/phosphor-works/shaders/surface/
-cp $P/curves/<theme>-*.json ~/.local/share/phosphor-works/curves/
+cp -r $P/animation/<id> ~/.local/share/phosphor-works/shaders/animations/
+cp -r $P/overlay/<id>   ~/.local/share/phosphor-works/shaders/overlays/
+cp -r $P/surface/<id>   ~/.local/share/phosphor-works/shaders/surface/
+cp $P/../curves/<theme>-*.json ~/.local/share/phosphor-works/curves/
 cp $T/sets/motionsets/<slug>.json     ~/.local/share/phosphor-works/motionsets/
 cp $T/sets/decorationsets/<slug>.json ~/.local/share/phosphor-works/decorationsets/
 cp $T/sets/overlaysets/<slug>.json    ~/.local/share/phosphor-works/overlaysets/
@@ -191,11 +179,10 @@ root is picked up; if a pack does not appear, that is the case to check first.
 
 Re-run the validator against the INSTALLED copy, not only the source tree:
 ```bash
-build/bin/plasmazones-shader-validate ~/.local/share/phosphor-works/shaders/animations/<id> ~/.local/share/phosphor-works/shaders/overlays/<id> ~/.local/share/phosphor-works/shaders/surface/<id>
+build/bin/phosphor-pack-validate ~/.local/share/phosphor-works/shaders/animations/<id> ~/.local/share/phosphor-works/shaders/overlays/<id> ~/.local/share/phosphor-works/shaders/surface/<id>
 ```
 An installed pack has no sibling `shared/`, so the validator resolves the family's helpers
-through the XDG data chain, normally `/usr/share/phosphor-works/<family>/shared` (for a surface pack
-`/usr/share/phosphor-works/shaders/surface/shared`). That is a
+through the XDG data chain, normally `/usr/share/phosphor-works/shaders/<family>/shared`. That is a
 different lookup from the sibling one a scratchpad or source-tree pack uses, and a pack that
 validates there can still fail once installed. It presupposes an installed PlasmaZones. On a
 machine without one the auto-detect run warns `no sibling shared/ marker, validating as an
@@ -204,7 +191,7 @@ helpers were not found, a non-overlay pack is then checked against the wrong fam
 overlay pack is by luck checked as the right one and fails its includes. So on the installed
 re-run pass the family flags
 (`--animation`, `--overlay`, `--surface`) so a failure is the real include miss, and if the
-helpers are absent copy `plasmazones/data/<family>/shared` beside the pack in the user dir for the check
+helpers are absent copy `$PINNED/packs/<family>/shared` beside the pack in the user dir for the check
 only (in the installed layout the sibling is searched first, then the XDG chain), then remove
 it.
 Then verify in `journalctl --user -f | grep -i plasmazones` that the pack loads with no

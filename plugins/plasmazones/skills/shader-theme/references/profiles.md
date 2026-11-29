@@ -185,7 +185,7 @@ leaves the default in place with no warning.
   cubic-bezier 0.33, 1, 0.68, 1). A misspelled key is ignored without a warning and the curve
   becomes the default, so after writing a curve confirm each intended key by name (grep), or
   check that the produced curve differs from the default.
-- Bundled curves go in `plasmazones/data/curves/`; two per theme is the phosphor convention
+- Bundled curves go in `curves/` of phosphor-shader-packs; two per theme is the phosphor convention
   (`<theme>-settle` for arrivals, `<theme>-release` for departures).
 
 ## Animations.ShaderProfileTree (config.json)
