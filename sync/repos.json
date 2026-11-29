@@ -13,7 +13,7 @@
     }
   ],
   "presets": {
-    "PlasmaZones": { "BUILD_TOOLS": "ON" },
+    "PlasmaZones": { "PLASMAZONES_BUILD_TOOLS": "ON" },
     "Afterglow": { "AFTERGLOW_BUILD_TOOLS": "ON" },
     "Lambent": {},
     "phosphor-libs": {},

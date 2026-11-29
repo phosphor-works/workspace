@@ -14,7 +14,7 @@ sync/repos.json says what goes where:
 - "files": files copied as they are (.clang-format, .editorconfig).
 - "presets": the repositories that get the shared CMakePresets.json, each with
   the cache variables of its own that every preset sets (PlasmaZones'
-  BUILD_TOOLS). The presets are dev (Debug, into build/), release,
+  PLASMAZONES_BUILD_TOOLS). The presets are dev (Debug, into build/), release,
   relwithdebinfo and asan (ASan and UBSan at -O1), with a build, test and
   workflow preset for each.
 - "lefthook": the repositories whose lefthook.yml must pull the shared hooks

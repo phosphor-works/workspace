@@ -24,12 +24,12 @@ PlasmaZones' own.
 | `build-make` | ON | ON | Unix Makefiles generator parity; tools OFF, so a green ctest here does not cover the tools |
 
 `build` is what `cmake --preset dev` produces, and `CMakePresets.json` sets
-`BUILD_TESTING` and `BUILD_TOOLS` both ON there. `build-asan` (the `asan`
-preset) adds ASan and UBSan. Add `BUILD_TOOLS` to the `grep` of the shared skill.
+`BUILD_TESTING` and `PLASMAZONES_BUILD_TOOLS` both ON there. `build-asan` (the `asan`
+preset) adds ASan and UBSan. Add `PLASMAZONES_BUILD_TOOLS` to the `grep` of the shared skill.
 
 ## Configure
 
-- `BUILD_TOOLS=ON` adds `shader-render` and friends.
+- `PLASMAZONES_BUILD_TOOLS=ON` adds `shader-render` and friends.
 - The `shader_validate_animations`, `shader_validate_surface` and
   `shader_validate_pointer` gates shell out to `glslangValidator` (or `glslang`)
   and **hard-fail when neither is on PATH** rather than skipping. On x86-64 the
