@@ -7,7 +7,7 @@ Read by `phosphor-works:build-reviewer` in addition to its own instructions.
 
 ## Partition coverage and hand-offs
 
-- Covers the CMakeLists.txt files, `plasmazones/tests/`, the `plasmazones/data/` JSON assets (layouts, `whatsnew.json`), translations, `CHANGELOG.md`, docs and packaging.
+- Covers the CMakeLists.txt files, the tests folders (`plasmazones/tests/`, `settings/tests/`, `editor/tests/`, `libs/*/tests/`, `libs/plasmazones-test-support/`), the `plasmazones/data/` JSON assets (layouts, `whatsnew.json`), translations, `CHANGELOG.md`, docs and packaging.
 - Luau algorithm sources and their metadata prose go to `phosphor-works:luau-reviewer`. Shader sources and pack metadata go to `phosphor-works:shader-reviewer`.
 - Evidence example: "`migrateWindowTo` rewrites the live screen but carries the zone (SnapState.cpp:430-441)" is a finding. "The capture is stale because it never re-homes" is a hypothesis.
 
@@ -23,7 +23,7 @@ Read by `phosphor-works:build-reviewer` in addition to its own instructions.
 
 - Qt Test: `QTEST_MAIN`, `QCOMPARE`/`QVERIFY`. Mock D-Bus for daemon tests. Cover empty zones, overlapping zones and invalid coordinates.
 - ctest MUST run under the D-Bus isolation setup: `TEST_LAUNCHER` is `dbus-run-session` with a no-servicedir conf. A test that reaches the stock session bus can activate the installed daemon and hang ctest through the stdout pipe. Every new test target must inherit the launcher.
-- Licensing: top-level `plasmazones/tests/**` is GPL-3.0-or-later. `../phosphor-libs/libs/phosphor-*/tests/**` follow their library (LGPL-2.1-or-later).
+- Licensing: every PlasmaZones tests folder is GPL-3.0-or-later. `../phosphor-libs/libs/phosphor-*/tests/**` follow their library (LGPL-2.1-or-later).
 
 ## Data and prose
 

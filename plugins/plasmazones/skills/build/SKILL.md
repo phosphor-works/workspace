@@ -45,10 +45,13 @@ preset) adds ASan and UBSan. Add `PLASMAZONES_BUILD_TOOLS` to the `grep` of the 
 
 The test presets ask for 6 jobs. Pass `-j3` to `ctest`.
 
-The isolation sweep of the shared skill is at the bottom of
-`plasmazones/tests/CMakeLists.txt`. New tests go ABOVE it. A test
-registered below that line gets no launcher and no XDG sandbox, and the
-installed `plasmazonesd` can get activated on the test's bus.
+Each program and library has its own tests folder: `plasmazones/tests/`
+(the daemon and the tests that cross programs), `settings/tests/`,
+`editor/tests/` and `libs/plasmazones-core/tests/`. The shared fixtures are
+in `libs/plasmazones-test-support/helpers/`. The isolation sweep of the shared
+skill is near the bottom of each tests `CMakeLists.txt`. New tests go ABOVE
+it. A test registered below it gets no launcher and no XDG sandbox, and the
+configure stops with an error that names it.
 
 Never `pkill -f plasmazonesd`; that kills the user's real desktop daemon. Kill
 only `build/bin/` test binaries.
