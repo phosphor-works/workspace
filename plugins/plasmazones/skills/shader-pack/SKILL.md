@@ -77,7 +77,7 @@ scaffold), then the pins in PlasmaZones.
    Update each `static_assert` value; never delete one to get a build through.
 2. The KWin effect sets the `#ifdef PHOSPHOR_KWIN` branch as loose uniforms: `grep -rn <name> plasmazones/kwin-effect`
    (`plasmazoneseffect/paint_shader_window.cpp`, `surface_*`, `transitions/`, `pointer/pointerdecoration*`).
-3. Feed it in `plasmazones/tools/shader-render/renderer.cpp` (and `pointerdriver.cpp`), document new helpers in the
+3. Feed it in `tools/shader-render/renderer.cpp` (and `pointerdriver.cpp`), document new helpers in the
    plasmazones:shader-theme reference, and run the ctest subset below. The effect `.so` never reloads in a running session, so
    check the compositor side with `plasmazones:verify-live`.
 
@@ -90,9 +90,9 @@ needs `PLASMAZONES_BUILD_TOOLS=ON`.
 ```bash
 python3 $PACKS/scripts/check.py
 cmake --build build -j3 --target phosphor-pack-validate plasmazones-shader-render
-PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 scripts/validate-json-schemas.py $PACKS/packs/<family>/<id>/metadata.json
+PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 tools/validate-json-schemas.py $PACKS/packs/<family>/<id>/metadata.json
 build/bin/phosphor-pack-validate --<animation|overlay|surface|pointer> $PACKS/packs/<family>/<id>
-PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 scripts/check-conventions.py --rules pack-data-prose,shared-param-text
+PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 tools/check-conventions.py --rules pack-data-prose,shared-param-text
 ```
 
 - `$PACKS` must be an absolute path. The ctest gates (`shader_validate_*`) and the shader tests of PlasmaZones read
@@ -104,7 +104,7 @@ PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 scripts/check-conventions.py --rules pa
   `glslangValidator` on PATH and fail without it. `--emit-preamble` writes a gitignored `p_generated.glsl`: delete it.
 - A pack outside a family folder needs a sibling `shared/`: lay a scratchpad out as `references/validation.md`
   section 0 says.
-- `SHARED_PARAM_TEXT` in `scripts/conventions_shared_text.py` lists params resolved once per chain (`roundBottomCorners`
+- `SHARED_PARAM_TEXT` in `tools/conventions_shared_text.py` lists params resolved once per chain (`roundBottomCorners`
   on surface packs). Copy that description verbatim. A new chain-resolved param joins the table.
 - `test_strip_pack_contract`, which the regex selects, needs `PLASMAZONES_BUILD_KWIN_EFFECT`.
 

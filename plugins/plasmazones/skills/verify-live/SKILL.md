@@ -30,7 +30,7 @@ Check two things before the first launch, because their failures are hard to rea
 | A render node exists (`ls /dev/dri/render*`) | Nested KWin logs `Found no render device!`, every launch attempt fails, and no probe stages. A sandboxed shell often has no render node. |
 
 ```bash
-scripts/nested-kwin/run-nested.sh [output-count] [width height] [scale]
+tools/nested-kwin/run-nested.sh [output-count] [width height] [scale]
 ```
 
 - `width/height` apply to **every** virtual output; kwin_wayland's flags are
@@ -94,7 +94,7 @@ Concurrent sessions need a distinct `PZ_NESTED_SOCKET` *and* a distinct
 ## Start the daemon
 
 ```bash
-scripts/nested-kwin/daemon.sh
+tools/nested-kwin/daemon.sh
 ```
 
 Runs the build-tree `plasmazonesd` inside the nested session with a known pid
@@ -105,7 +105,7 @@ Never `pkill -f plasmazonesd` — that kills the user's real desktop daemon.
 ## Inspect
 
 ```bash
-scripts/nested-kwin/dump-windows.sh
+tools/nested-kwin/dump-windows.sh
 ```
 
 Committed geometry and KWin output assignment for every normal window, read
@@ -115,7 +115,7 @@ is read back from the compositor's log (see below), not the journal, and the
 command fails rather than printing nothing when that output never arrives.
 
 ```bash
-scripts/nested-kwin/capture-output.py <OutputName> <out.png>
+tools/nested-kwin/capture-output.py <OutputName> <out.png>
 ```
 
 It uses ScreenShot2's `CaptureScreen`, which on KWin 6.7 includes compositor

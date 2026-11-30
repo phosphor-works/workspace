@@ -57,7 +57,7 @@ Only if the group or key is new. Group names are v2 dot-paths mirroring the UI
 hierarchy (`"Snapping.Behavior.ZoneSpan"`). Key accessors are generic
 (`enabledKey()`, `triggersKey()`) because the group disambiguates them.
 
-Never inline a config path as a `QStringLiteral`. `scripts/check-conventions.py`
+Never inline a config path as a `QStringLiteral`. `tools/check-conventions.py`
 fails the build on that.
 
 ### 3. `<lib>/src/config/settingsschema*.cpp` — register the key
@@ -185,5 +185,5 @@ value" is asserting the opposite of the intended behaviour.
 
 - Settings that must reach the daemon or the effect need the D-Bus side too.
 - `cmake --build build --target update-ts` if you added translatable strings.
-- `python3 scripts/check-conventions.py`
+- `python3 tools/check-conventions.py`
 - Build and test via the `plasmazones:build` skill.

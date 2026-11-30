@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Source of truth: `../phosphor-libs/libs/phosphor-animation/src/animationshadereffect.cpp` (`fromJson`),
 `../phosphor-shader-packs/packs/animation/shared/animation_uniforms.glsl`, `../phosphor-libs/data/schemas/animation-metadata.schema.json`,
-`plasmazones/tests/unit/ui/shaders/test_animation_shader_param_wiring.cpp`. Re-read those if anything here
+`plasmazones/tests/ui/shaders/test_animation_shader_param_wiring.cpp`. Re-read those if anything here
 looks stale; the tests are the bar bundled packs must clear.
 
 ## Files

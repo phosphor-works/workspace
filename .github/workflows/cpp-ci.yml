@@ -87,7 +87,7 @@ on:
       variant-configure-args:
         description: >-
           Configure arguments of one more Arch job, for a build option that changes what is compiled
-          (for example -DUSE_KDE_FRAMEWORKS=OFF). Empty, no such job.
+          (for example -DPLASMAZONES_USE_KDE_FRAMEWORKS=OFF). Empty, no such job.
         type: string
         default: ""
       variant-name:

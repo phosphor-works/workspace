@@ -46,7 +46,7 @@ preset) adds ASan and UBSan. Add `PLASMAZONES_BUILD_TOOLS` to the `grep` of the 
 The test presets ask for 6 jobs. Pass `-j3` to `ctest`.
 
 The isolation sweep of the shared skill is at the bottom of
-`plasmazones/tests/unit/CMakeLists.txt`. New tests go ABOVE it. A test
+`plasmazones/tests/CMakeLists.txt`. New tests go ABOVE it. A test
 registered below that line gets no launcher and no XDG sandbox, and the
 installed `plasmazonesd` can get activated on the test's bus.
 
@@ -64,7 +64,7 @@ and that generator rejects ninja's `-k 0`.
 ## Conventions gate
 
 ```bash
-python3 scripts/check-conventions.py
+python3 tools/check-conventions.py
 ```
 
 Stdlib only. A whole-tree run is around 13 seconds on an idle machine, and
