@@ -6,13 +6,13 @@
 PlasmaZones is a Wayland-only window tiling app for Plasma (Qt6, KF6, C++20). Apply these notes in addition to the shared reviewer's checks.
 
 ## Scope and hand-offs in PlasmaZones
-- The C++ core reviewer covers `plasmazones/src/core`, `plasmazones/src/daemon`, `plasmazones/src/dbus`, `plasmazones/src/common`, `plasmazones/src/shared`, and the C++ of `../phosphor-libs/libs/phosphor-*` and `../phosphor-engine-libs/libs/phosphor-*` not claimed by another specialist, including `../phosphor-libs/libs/phosphor-protocol` (the D-Bus contract library).
+- The C++ core reviewer covers `libs/plasmazones-core` (`core/`, `common/`, `config/`), the daemon in `plasmazones/src` with its D-Bus adaptors in `plasmazones/src/dbus`, the C++ of `editor/src` and `settings/src` that the QML reviewer does not claim, and the C++ of `../phosphor-libs/libs/phosphor-*` and `../phosphor-engine-libs/libs/phosphor-*` not claimed by another specialist, including `../phosphor-libs/libs/phosphor-protocol` (the D-Bus contract library).
 - Hand-offs: Wayland wrappers, the QPA plugin and layer-shell code go to `phosphor-works:wayland-reviewer`. Rendering and compositor libs, phosphor-surface-quick and the shaderpreview, shadervalidate and tools hosts go to `plasmazones:kwin-compositor-reviewer`. phosphor-config and phosphor-shortcuts go to `phosphor-works:config-reviewer`. phosphor-tiles and the phosphor-scripting Luau glue go to `phosphor-works:luau-reviewer`.
-- Licensing: `plasmazones/src/**` is GPL-3.0-or-later. `../phosphor-libs/libs/phosphor-*/**` and `../phosphor-engine-libs/libs/phosphor-*/**`, including their own `tests/`, are LGPL-2.1-or-later.
+- Licensing: every program folder (`plasmazones/`, `editor/`, `settings/`, `kcm/`, `kwin-effect/`) and PlasmaZones' own `libs/` are GPL-3.0-or-later. `../phosphor-libs/libs/phosphor-*/**` and `../phosphor-engine-libs/libs/phosphor-*/**`, including their own `tests/`, are LGPL-2.1-or-later.
 
 ## PlasmaZones invariants
 - Zone identity is always by QUuid, never index.
-- Architecture: the in-partition exemplar of service-oriented constructor DI is `WindowTrackingService` in phosphor-placement. The editor-side `ILayoutService`, `ZoneManager` and `SnappingService` live in `plasmazones/src/editor`, which routes to `phosphor-works:qml-reviewer`.
+- Architecture: the in-partition exemplar of service-oriented constructor DI is `WindowTrackingService` in phosphor-placement. The editor-side `ILayoutService`, `ZoneManager` and `SnappingService` live in `editor/src`, which routes to `phosphor-works:qml-reviewer`.
 - JSON persistence uses relative geometry 0.0–1.0.
 
 ## Known past-bug shapes to check for (from prior audits)

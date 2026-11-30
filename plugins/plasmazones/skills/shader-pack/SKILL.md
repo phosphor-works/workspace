@@ -75,7 +75,7 @@ scaffold), then the pins in PlasmaZones.
 
 1. Change the GLSL block and the C++ struct together, std140 (a `vec3` takes 16 bytes, an array element at least 16).
    Update each `static_assert` value; never delete one to get a build through.
-2. The KWin effect sets the `#ifdef PHOSPHOR_KWIN` branch as loose uniforms: `grep -rn <name> plasmazones/kwin-effect`
+2. The KWin effect sets the `#ifdef PHOSPHOR_KWIN` branch as loose uniforms: `grep -rn <name> kwin-effect`
    (`plasmazoneseffect/paint_shader_window.cpp`, `surface_*`, `transitions/`, `pointer/pointerdecoration*`).
 3. Feed it in `tools/shader-render/renderer.cpp` (and `pointerdriver.cpp`), document new helpers in the
    plasmazones:shader-theme reference, and run the ctest subset below. The effect `.so` never reloads in a running session, so
