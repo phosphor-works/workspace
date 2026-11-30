@@ -3,7 +3,7 @@
 """PlasmaZones (CLAUDE.md, pz-build, pz-verify-live).
 
 The user runs PlasmaZones on the desktop this session runs on. The host-session rules keep a command from reaching
-the user's own daemon, compositor or shell: the nested-KWin harness (scripts/nested-kwin, pz-verify-live) is where
+the user's own daemon, compositor or shell: the nested-KWin harness (tools/nested-kwin, pz-verify-live) is where
 Claude drives a PlasmaZones session.
 """
 
@@ -28,7 +28,7 @@ MSG_HOST_DBUS = (
 )
 MSG_DESKTOP = (
     "This command restarts or stops a process of the user's real desktop (KWin, plasmashell, plasmazonesd or their "
-    'systemd units). Never do that from a session. Use the nested-KWin harness (scripts/nested-kwin, '
+    'systemd units). Never do that from a session. Use the nested-KWin harness (tools/nested-kwin, '
     'pz-verify-live), or ask the user to run it with `! <command>`.'
 )
 
@@ -38,7 +38,7 @@ CONFIG = {
             "pkill and killall match by name, and the user runs PlasmaZones on this desktop: `pkill plasmazonesd` "
             "or `pkill kwin` takes down the user's real session, and the pattern can match the shell that runs it. "
             'Use `pgrep -a NAME`, then `kill PID` on a build-tree or nested-session process only. '
-            'scripts/nested-kwin/daemon.sh restarts the nested daemon by its pid file.'
+            'tools/nested-kwin/daemon.sh restarts the nested daemon by its pid file.'
         ),
         'pgrep_kill': (
             "kill with the PIDs that pgrep or pidof found can match the user's own plasmazonesd or KWin, and "

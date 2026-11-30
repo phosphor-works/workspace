@@ -20,7 +20,7 @@ phosphor-shader-packs layout, with each family's shared pieces linked from the p
 T=$PWD/scratchpad/<theme>
 mkdir -p $T/packs/{surface,animation,overlay,pointer} $T/curves \
          $T/renders $T/sets/{motionsets,decorationsets,overlaysets}
-PINNED=$(python3 scripts/pinned_shader_packs.py)
+PINNED=$(python3 tools/pinned_shader_packs.py)
 for f in surface animation overlay pointer; do ln -sfn $PINNED/packs/$f/shared $T/packs/$f/shared; done
 export PHOSPHOR_SHADER_PACKS_DIR=$T
 ```
@@ -40,7 +40,7 @@ phosphor-libs tree, which the script finds from the PlasmaZones pin file.
 ## 1. Schema (fast, author-time)
 
 ```bash
-python3 scripts/validate-json-schemas.py $P/animation/<id>/metadata.json $P/overlay/<id>/metadata.json \
+python3 tools/validate-json-schemas.py $P/animation/<id>/metadata.json $P/overlay/<id>/metadata.json \
     $P/surface/<id>/metadata.json $P/../curves/<theme>-settle.json $P/../curves/<theme>-release.json
 ```
 
@@ -53,7 +53,7 @@ with exit 1. With no file arguments, the script validates every mapped file, the
 Then check the prose of the metadata and curves:
 
 ```bash
-python3 scripts/check-conventions.py --rules pack-data-prose,shared-param-text
+python3 tools/check-conventions.py --rules pack-data-prose,shared-param-text
 ```
 
 ## 2. Shader compile: `phosphor-pack-validate`
@@ -105,7 +105,7 @@ Gates that iterate every bundled pack:
   (`test_pack_model_detection` walks it for family detection only). `test_zone_uniform_extension`
   pins the shared overlay header's UBO layout that all of them depend on.
 - `test_strip_pack_contract`: a `strip` pack must be identity at zero motion, must not paint
-  the gap, must stay inside the edge band. Built only with `USE_KDE_FRAMEWORKS=ON` and
+  the gap, must stay inside the edge band. Built only with `PLASMAZONES_USE_KDE_FRAMEWORKS=ON` and
   `PLASMAZONES_BUILD_KWIN_EFFECT=ON`.
 - `shader_validate_bundled`, `shader_validate_animations`, `shader_validate_surface`,
   `shader_validate_pointer`.
@@ -151,7 +151,7 @@ present tense, reverse leg described.
 - Every pack id in a chain or `effectId` exists in the generated set or the bundled tree.
 - Every parameter override names a declared param of that pack with a value inside min/max.
 - Every curve name referenced by a profile exists as a file or a built-in typeId. The
-  resolver in `scripts/check-animation-profiles.py` (`curve_reference_resolves(spec,
+  resolver in `tools/check-animation-profiles.py` (`curve_reference_resolves(spec,
   shipped_curves)`) encodes the exact rule; its own `plasmazones/data/profiles` target no longer exists,
   so import the function and call it on your set and profile files, passing the NEW theme
   curves' file stems as `shipped_curves`, or every `<theme>-settle` reference reports

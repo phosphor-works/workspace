@@ -19,7 +19,7 @@ checks the stub's syntax and internal consistency only (its own comment says agr
 `data/algorithms/.luaurc` in phosphor-engine-libs declares `pluau` only by name in nonstrict mode, so the analyzer does not hold
 an algorithm's helper calls to the stub.
 
-Follow a finished example end to end: `grep -rn supportsSingleWindow ../phosphor-libs plasmazones/src plasmazones/dbus`.
+Follow a finished example end to end: `grep -rn supportsSingleWindow ../phosphor-libs plasmazones/src plasmazones/data/dbus`.
 
 ## A new input (a ctx field)
 
@@ -66,7 +66,7 @@ is private to phosphor-scripting.
 3. Constants at the top of `pluau.luau` mirror `AutotileConstants.h` by hand. `MIN_ZONE_SIZE` is also
    `PhosphorGeometry::GeometryDefaults::MinRectSizePx`, and all three move together.
 4. The prelude runs before `sandbox()` freezes globals. A script cannot add a helper at load time.
-5. Test it in `plasmazones/tests/unit/scripting/test_pluau_helpers.cpp`, which loads the source `pluau.luau`. An
+5. Test it in `plasmazones/tests/scripting/test_pluau_helpers.cpp`, which loads the source `pluau.luau`. An
    edit to a helper the bundled algorithms use must keep `test_luau_parity` green. Regenerate its golden file with
    `P_GENERATE_GOLDEN=1` only for an intended output change.
 
@@ -84,15 +84,15 @@ is private to phosphor-scripting.
 6. **To the picker.** `AlgorithmMetadata` (`phosphor-layout-api/include/PhosphorLayoutApi/AlgorithmMetadata.h`),
    `buildMetadata` in `autotilelayoutsource.cpp`, `writeAlgorithmFlat` in
    `plasmazones/src/common/layoutpreviewserialize.cpp`, then the QML (`CapabilityBadgeRow.qml` in phosphor-works/phosphor-components,
-   the filters in `plasmazones/src/settings/qml/pages/layouts/LayoutBrowserPage.qml`).
+   the filters in `plasmazones/qml/settings/pages/layouts/LayoutBrowserPage.qml`).
 7. **To D-Bus `algorithmInfo`**, if needed. Change all of these together, or the bus round trip breaks:
    `AlgorithmInfoEntry` and its signature comment (`phosphor-protocol/include/PhosphorProtocol/AutotileTypes.h`),
    both operators in `phosphor-protocol/src/marshalling.cpp`, the `type` and DocString in
-   `plasmazones/dbus/org.phosphor_works.Placement.Autotile.xml`, the fill in `plasmazones/src/dbus/autotileadaptor/autotileadaptor.cpp`,
-   and the signature assertion in `plasmazones/tests/unit/compositor-common/test_wire_types.cpp`.
+   `plasmazones/data/dbus/org.phosphor_works.Placement.Autotile.xml`, the fill in `plasmazones/src/dbus/autotileadaptor/autotileadaptor.cpp`,
+   and the signature assertion in `plasmazones/tests/compositor-common/test_wire_types.cpp`.
 8. **The new-algorithm wizard**, for a capability toggle: `Capabilities` in
    `plasmazones/src/settings/services/algorithmscaffold.h`, the writer in `algorithmscaffold.cpp`, the read in
-   `algorithmservice.cpp`, and `plasmazones/src/settings/qml/pages/tiling/NewAlgorithmDialog.qml`.
+   `algorithmservice.cpp`, and `plasmazones/qml/settings/pages/tiling/NewAlgorithmDialog.qml`.
 9. **Bundled algorithms.** Set the flag where it is true. It must match what `tile()` does
    (`phosphor-works:luau-reviewer` checks this).
 
@@ -130,10 +130,10 @@ default and clamps the value itself (`theater.luau`: `pluau.clamp(ctx.custom and
 
 - `pluau.d.luau` comments, `../phosphor-engine-libs/libs/phosphor-tiles/README.md` for structural changes, `CHANGELOG.md`, and
   the authoring guide in the sibling repo `../website/src/pages/guides/tiling.astro` (its own commit).
-- Tests under `plasmazones/tests/unit/`: `scripting/test_luau_tile_algorithm.cpp` (metadata parsing, clamps,
+- Tests under `plasmazones/tests/`: `scripting/test_luau_tile_algorithm.cpp` (metadata parsing, clamps,
   dropped and malformed values, hooks, custom params), `scripting/test_pluau_helpers.cpp`, `scripting/test_luau_parity.cpp`,
   `autotile/algorithms/test_algorithm_registry.cpp` and `test_scripted_algorithm_loader.cpp`,
   `core/layout/test_layout_preview_serialize.cpp`, `compositor-common/test_wire_types.cpp`, and
   `settings/services/test_algorithm_*scaffold*.cpp`.
 - Build and run with the `plasmazones:build` skill. To narrow the run, filter ctest with
-  `-R 'luau|algorithm|tiling_algo|wire_types|layout_preview_serialize'`. Run `python3 scripts/check-conventions.py` too.
+  `-R 'luau|algorithm|tiling_algo|wire_types|layout_preview_serialize'`. Run `python3 tools/check-conventions.py` too.

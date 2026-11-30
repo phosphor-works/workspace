@@ -303,7 +303,7 @@ class PlasmaZones(Case):
         self.allowed('gdbus call --address unix:path=/tmp/b --dest org.phosphor_works.Placement -o /X -m a.b')
         self.blocked('gdbus call --session --dest org.phosphor_works.Facet -o /org/phosphor_works/Facet -m a.b', M)
         self.allowed('qdbus6 org.kde.KWin /KWin supportInformation')
-        self.allowed('grep -rn org.phosphor_works plasmazones/dbus')
+        self.allowed('grep -rn org.phosphor_works plasmazones/data/dbus')
 
     def test_desktop(self):
         M = plasmazones.MSG_DESKTOP
@@ -314,7 +314,7 @@ class PlasmaZones(Case):
         self.blocked('systemctl --user stop plasma-kwin_wayland.service', M)
         self.allowed('systemctl --user status plasmazones.service')
         self.allowed('journalctl --user -u plasma-kwin_wayland.service -n 50')
-        self.allowed('scripts/nested-kwin/run-nested.sh 2 1600 900')
+        self.allowed('tools/nested-kwin/run-nested.sh 2 1600 900')
         self.allowed('dbus-run-session -- bash -c "kwin_wayland --replace"')
 
     def test_local_paths(self):

@@ -301,7 +301,7 @@ List each fix: `file:line` — what changed.
 
 ### 6. Build Verification
 
-Build and run the tests the way `phosphor-works:build` says, plus the extras of the app plugin's build skill when it has one (`<app>:build`, e.g. `plasmazones:build`): a build dir configured with `BUILD_TESTING=ON`, the warning grep rather than the exit code, and `ctest` with `--no-tests=error` so an unconfigured suite cannot pass by running nothing. Run the repo's conventions check over the changed files when it has one (PlasmaZones: `python3 scripts/check-conventions.py`). If any of these fails, treat each error as CRITICAL, fix, rebuild. Do not proceed until all of them are green.
+Build and run the tests the way `phosphor-works:build` says, plus the extras of the app plugin's build skill when it has one (`<app>:build`, e.g. `plasmazones:build`): a build dir configured with `BUILD_TESTING=ON`, the warning grep rather than the exit code, and `ctest` with `--no-tests=error` so an unconfigured suite cannot pass by running nothing. Run the repo's conventions check over the changed files when it has one (PlasmaZones: `python3 tools/check-conventions.py`). If any of these fails, treat each error as CRITICAL, fix, rebuild. Do not proceed until all of them are green.
 
 A green suite is not evidence that a behaviour fix works. When a fix changes what the user sees or how the app behaves against a compositor, verify it live the way the app plugin's `<app>:verify-live` skill says: check the invariant the finding was about before and after, and drive the repeat (second call, retry, next tick) when the finding was about one.
 

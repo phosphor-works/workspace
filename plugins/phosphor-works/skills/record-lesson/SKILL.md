@@ -24,7 +24,7 @@ commit them there.
 | A step of a procedure that a session missed | The skill that covers it: the app plugin's (`<app>:build`, `<app>:verify-live`, ...) or the shared one (`phosphor-works:code-audit`) | An imperative line with the reason |
 | A command that must never run | The guard in `workspace/plugins/phosphor-works/hooks/guard/`: the core for every repo, or `repos/<repo>.py` for one. Add a case to its `test_guard.py` | A rule for the plain command that a session types, with the message to show. No rules for unusual spellings: the guard is not a security boundary. Run `python3 -I test_guard.py` there |
 | A past bug shape in one domain | "Known past-bug shapes to check for" in that domain's `<app>:*-reviewer` agent | One bullet: what went wrong, what to check, naming the real symbol |
-| A rule that a program can decide by inspection | The repo's conventions check, with a selftest case (PlasmaZones: `scripts/check-conventions.py`) | Only when the shape recurred; see the existing rules for the form |
+| A rule that a program can decide by inspection | The repo's conventions check, with a selftest case (PlasmaZones: `tools/check-conventions.py`) | Only when the shape recurred; see the existing rules for the form |
 | A script that worked | The repo's `scripts/` or `tools/` with a usage comment and the SPDX header, or the skill's own directory if only Claude uses it | The scratchpad does not survive the session |
 | How the user wants to work | The session memory | With the reason the user gave |
 
