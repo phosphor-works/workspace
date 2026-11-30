@@ -18,7 +18,7 @@ The six files are phosphor-engine-libs' since the settings model moved to its en
 runtime (`libs/phosphor-engine-runtime`, below `<lib>`), so a setting is a phosphor-engine-libs PR followed by a
 pin bump in PlasmaZones. A setting only PlasmaZones means anything by (KWin's,
 or plasmazonesd's own) is not one of these: it goes in PlasmaZones'
-`plasmazones/src/common/hostsettings.cpp`, through the host settings extension.
+`libs/plasmazones-core/src/common/hostsettings.cpp`, through the host settings extension.
 
 CLAUDE.md summarises this; the worked example lives here. The pattern is
 store-backed: the getter reads through `m_store` on every call, there is **no
@@ -110,7 +110,7 @@ Never `<lib>/src/config/settings.cpp`. Pick the file matching the concern (not e
 `profiletrees.cpp`, `animationprofile.cpp`, `systemcolors.cpp`.
 
 Note there are three files named `settings.cpp` across the two trees (`<lib>/src/config/`,
-PlasmaZones' `plasmazones/src/runtime/overlay/` and `plasmazones/src/editor/controller/`). Always use full paths.
+PlasmaZones' `plasmazones/src/runtime/overlay/` and `editor/src/controller/`). Always use full paths.
 
 **Unclamped setting** — compare, early-return, write, emit:
 
@@ -160,7 +160,7 @@ property surface), so three more places carry each one:
 - the `editorSettingEntries()` table in `<lib>/src/config/settings.cpp`,
   which is how a reload announces it (`test_settings_core`'s schema sweep
   fails for a key missing there);
-- `EditorOwnedConfig` in `plasmazones/src/editor/helpers/`, the editor's own
+- `EditorOwnedConfig` in `editor/src/helpers/`, the editor's own
   read and write (`test_editor_owned_config`'s sweep fails for a key missing
   there), plus the member and change gate in `EditorController`;
 - the `"editor"` entry in `pageOwnedConfigKeys()`, as for any page.

@@ -26,7 +26,7 @@ Follow a finished example end to end: `grep -rn supportsSingleWindow ../phosphor
 1. **The field.** Add it to `TilingParams` in `include/PhosphorTiles/TilingParams.h`, or derive it from `params.state`.
 2. **Every builder.** The live path fills it in `phosphor-tile-engine/src/autotileengine/layout_apply.cpp`. The two
    preview paths, `AutotileLayoutSource` (`autotilelayoutsource.cpp`) and the settings app's
-   `AlgorithmService::generateAlgorithmPreview` (`plasmazones/src/settings/services/algorithmservice.cpp`), start
+   `AlgorithmService::generateAlgorithmPreview` (`settings/src/services/algorithmservice.cpp`), start
    from `TilingParams::forPreview` and set only `customParams`. A new field is absent there, so `tile()` must work
    without it. Declare it optional (`?`) in the `Context` type unless `buildContext` always sets it.
 3. **Marshal it** in `buildContext`. `Marshal::pushVariant` (`phosphor-scripting/src/luaumarshal.cpp`) knows bool,
@@ -83,16 +83,16 @@ is private to phosphor-scripting.
    `LuauTileAlgorithm` override. Follow the noexcept rule in the comment in `TilingAlgorithm.h`.
 6. **To the picker.** `AlgorithmMetadata` (`phosphor-layout-api/include/PhosphorLayoutApi/AlgorithmMetadata.h`),
    `buildMetadata` in `autotilelayoutsource.cpp`, `writeAlgorithmFlat` in
-   `plasmazones/src/common/layoutpreviewserialize.cpp`, then the QML (`CapabilityBadgeRow.qml` in phosphor-works/phosphor-components,
-   the filters in `plasmazones/qml/settings/pages/layouts/LayoutBrowserPage.qml`).
+   `libs/plasmazones-core/src/common/layoutpreviewserialize.cpp`, then the QML (`CapabilityBadgeRow.qml` in phosphor-works/phosphor-components,
+   the filters in `settings/qml/pages/layouts/LayoutBrowserPage.qml`).
 7. **To D-Bus `algorithmInfo`**, if needed. Change all of these together, or the bus round trip breaks:
    `AlgorithmInfoEntry` and its signature comment (`phosphor-protocol/include/PhosphorProtocol/AutotileTypes.h`),
    both operators in `phosphor-protocol/src/marshalling.cpp`, the `type` and DocString in
    `plasmazones/data/dbus/org.phosphor_works.Placement.Autotile.xml`, the fill in `plasmazones/src/dbus/autotileadaptor/autotileadaptor.cpp`,
    and the signature assertion in `plasmazones/tests/compositor-common/test_wire_types.cpp`.
 8. **The new-algorithm wizard**, for a capability toggle: `Capabilities` in
-   `plasmazones/src/settings/services/algorithmscaffold.h`, the writer in `algorithmscaffold.cpp`, the read in
-   `algorithmservice.cpp`, and `plasmazones/qml/settings/pages/tiling/NewAlgorithmDialog.qml`.
+   `settings/src/services/algorithmscaffold.h`, the writer in `algorithmscaffold.cpp`, the read in
+   `algorithmservice.cpp`, and `settings/qml/pages/tiling/NewAlgorithmDialog.qml`.
 9. **Bundled algorithms.** Set the flag where it is true. It must match what `tile()` does
    (`phosphor-works:luau-reviewer` checks this).
 
@@ -103,7 +103,7 @@ Check `name`, other quoting styles and the scaffold's generated text yourself.
 
 **customParams.** `parseCustomParam` reads `name`, `type`, `default`, `description`, `min`, `max` and `options`.
 `CustomParamDef::toVariantMap` keys are mirrored by `ParamDefKeys` in
-`plasmazones/src/settings/pages/tilingalgorithmcontroller.cpp`. The host never puts `default` into `ctx.custom`:
+`settings/src/pages/tilingalgorithmcontroller.cpp`. The host never puts `default` into `ctx.custom`:
 `layout_apply.cpp` passes only saved values, filtered by `hasCustomParam` and not range-checked. A script repeats its
 default and clamps the value itself (`theater.luau`: `pluau.clamp(ctx.custom and ctx.custom.widthRatio, ...) or 0.6`).
 

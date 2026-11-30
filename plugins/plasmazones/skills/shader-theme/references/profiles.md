@@ -5,9 +5,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Profiles, sets, curves: the "apply the theme" artefacts
 
-Source of truth: `plasmazones/src/settings/stores/shadersetstore.cpp`, `plasmazones/src/settings/services/motionsetdomain.cpp`,
-`plasmazones/src/settings/pages/decorationpagecontroller_sets.cpp`, `plasmazones/src/settings/pages/animationspagecontroller_overrides.cpp`,
-`../phosphor-libs/libs/phosphor-animation/src/curveloader.cpp`, `plasmazones/src/config/configdefaults_shaders.h`
+Source of truth: `settings/src/stores/shadersetstore.cpp`, `settings/src/services/motionsetdomain.cpp`,
+`settings/src/pages/decorationpagecontroller_sets.cpp`, `settings/src/pages/animationspagecontroller_overrides.cpp`,
+`../phosphor-libs/libs/phosphor-animation/src/curveloader.cpp`, `libs/plasmazones-core/src/config/configdefaults_shaders.h`
 (`ConfigDefaults::decorationProfileTree()` is the canonical well-formed chain example).
 
 There is NO single theme/bundle object in PlasmaZones. A theme is applied through the
@@ -99,7 +99,7 @@ rules that actually bite:
   format 2 refuses a v2 set outright, which is the correct clean failure. Do not write
   version 1 with shader keys hoping for the best.
 - **A `shader` key is only legal on a path the daemon consumes as a shader leg.** The SSOT is
-  `shaderConsumedLeafEventPaths()` in `plasmazones/src/core/types/animationshadersupportedpaths.h`, plus
+  `shaderConsumedLeafEventPaths()` in `libs/plasmazones-core/src/core/types/animationshadersupportedpaths.h`, plus
   every ancestor of those leaves. `eventPathSupportsShaderLeg()` refuses anything else, and
   the refusal is of the WHOLE SET on apply and import (`motionsetdomain.cpp`), with a
   `motionset: path carries a shader half but supports no shader leg` warning in the journal.

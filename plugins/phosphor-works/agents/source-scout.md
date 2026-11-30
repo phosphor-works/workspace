@@ -43,7 +43,7 @@ Never infer behaviour from the name of a function. Read its body, and the bodies
 
 ## Per app
 
-- **PlasmaZones.** The KWin effect is in `plasmazones/kwin-effect/`, the daemon in `plasmazones/src/`. Questions are usually about `EffectWindow` and output lifetimes and the order of KWin's signals.
+- **PlasmaZones.** The KWin effect is in `kwin-effect/`, the daemon in `plasmazones/src/`. Questions are usually about `EffectWindow` and output lifetimes and the order of KWin's signals.
 - **Afterglow.** The renderer uses Qt private APIs (QRhi). Read the private headers of the installed Qt (`/usr/include/qt6/<Module>/<version>/<Module>/private/`), which change between minor releases.
 - **Lambent.** It assumes no particular compositor: answer protocol questions from the protocol XML and the wlroots or Qt Wayland client source, not from KWin.
 

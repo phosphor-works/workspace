@@ -6,15 +6,15 @@
 PlasmaZones QML runs on Qt6, KF6 and Kirigami, Wayland-only. Apply these notes in addition to the shared reviewer's checks.
 
 ## Scope and hand-offs in PlasmaZones
-- The QML reviewer covers .qml files and the QML-facing controller layer in `plasmazones/qml`, `plasmazones/src/settings`, `plasmazones/src/editor`, `plasmazones/kcm`, and the QML shipped by tier-1 libraries under `../phosphor-libs/libs/*/qml` and `../phosphor-engine-libs/libs/*/qml` (phosphor-surface-quick's `SurfaceDecoration.qml`, phosphor-control's `qml/` and phosphor-engine-runtime's overlay `qml/`).
-- For `plasmazones/src/settings` this means the QML property-bridge surface. The Settings, ConfigDefaults and persistence C++ belongs to `phosphor-works:config-reviewer`.
-- The editor-side `ILayoutService`, `ZoneManager` and `SnappingService` in `plasmazones/src/editor` are reviewed here.
+- The QML reviewer covers .qml files and the QML-facing controller layer in `editor/qml`, `settings/qml`, `settings/src`, `editor/src`, `kcm`, and the QML shipped by tier-1 libraries under `../phosphor-libs/libs/*/qml` and `../phosphor-engine-libs/libs/*/qml` (phosphor-surface-quick's `SurfaceDecoration.qml`, phosphor-control's `qml/` and phosphor-engine-runtime's overlay `qml/`).
+- For `settings/src` this means the QML property-bridge surface. The Settings, ConfigDefaults and persistence C++ belongs to `phosphor-works:config-reviewer`.
+- The editor-side `ILayoutService`, `ZoneManager` and `SnappingService` in `editor/src` are reviewed here.
 
 ## i18n pipeline
 - QML uses `i18n()`/`i18nc()` (via PhosphorLocalizedContext). QML is NOT handed to lupdate directly. `update-ts` runs `tools/qml-i18n-stubs.py` first, which transcribes each `i18n()` call into a C++ stub lupdate does understand, and feeds those stubs to lupdate instead (`cmake/PhosphorTranslations.cmake:87-92,120-151`).
-- So QML `i18n()` strings DO reach `plasmazones/data/translations/*.ts`: the great majority of the i18n-family sources under `plasmazones/qml/**/*.qml` are present in the German catalog today.
+- So QML `i18n()` strings DO reach `plasmazones/data/translations/*.ts`: the great majority of the i18n-family sources under `editor/qml` and `settings/qml` are present in the German catalog today.
 - `-no-obsolete` means a scrape gap deletes live translations from all seven catalogs in one run.
-- `plasmazones/kcm` uses `qsTr()` and goes to lupdate raw (as does `../phosphor-libs/libs/phosphor-control/qml`).
+- `kcm` uses `qsTr()` and goes to lupdate raw (as does `../phosphor-libs/libs/phosphor-control/qml`).
 
 ## PlasmaZones invariants
 - Zone identity: zone IDs (QUuid) in QML too, never indices.

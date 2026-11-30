@@ -329,7 +329,7 @@ class PlasmaZones(Case):
         for rel in ('build/CMakeCache.txt', 'build-audit/x.cpp', '.cache/cpm/luau/x.h', 'Testing/x.log',
                     '.moon/cache/x', '.claude/worktrees/pr1165/build/x.cpp'):
             self.assertIsNotNone(g.edit(os.path.join(self.root, rel)), rel)
-        for rel in ('plasmazones/src/daemon/daemon.cpp', '.claude/hooks/guard.py',
+        for rel in ('plasmazones/src/daemon.cpp', '.claude/hooks/guard.py',
                     'cmake/PlasmaZonesDependencies.cmake', '.claude/worktrees/pr1165/plasmazones/src/x.cpp'):
             self.assertIsNone(g.edit(os.path.join(self.root, rel)), rel)
         self.assertIsNone(g.edit('/tmp/build/x'))

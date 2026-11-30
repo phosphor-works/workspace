@@ -7,7 +7,7 @@ Read by `phosphor-works:config-reviewer` in addition to its own instructions.
 
 ## Partition coverage
 
-- The engine runtime's settings model (phosphor-engine-libs' `libs/phosphor-engine-runtime`, `src/config` and its public headers), `plasmazones/src/common/hostsettings`, the `plasmazones/src/settings` C++ (controllers, Settings, ConfigDefaults, migrations), phosphor-config, phosphor-shortcuts, and the rules and profile plumbing.
+- The engine runtime's settings model (phosphor-engine-libs' `libs/phosphor-engine-runtime`, `src/config` and its public headers), `libs/plasmazones-core/src/common/hostsettings`, the `settings/src` C++ (controllers, Settings, ConfigDefaults, migrations), phosphor-config, phosphor-shortcuts, and the rules and profile plumbing.
 - The Settings section of the project `CLAUDE.md` is the authority.
 - Evidence example: "`migrateWindowTo` rewrites the live screen but carries the zone (SnapState.cpp:430-441)" is a finding. "The capture is stale because it never re-homes" is a hypothesis.
 
@@ -18,9 +18,9 @@ Read by `phosphor-works:config-reviewer` in addition to its own instructions.
   1. `configdefaults_<area>.h`: the static default accessor, plus a `constexpr` Min/Max for a clamped numeric.
   2. `configkeys.h`, or `configkeys_scrolling.h` for a scrolling group and `configkeys_workspaces.h` for a workspaces group: the group and key accessors, if new. Not `configdefaults.h`, which declares none. The call is still spelled `ConfigDefaults::` through inheritance. The `P_CONFIG_*` macros come from `configkeymacro.h`.
   3. `settingsschema*.cpp`: the `{key, default, QMetaType, description, coercion}` KeyDef. The store takes its default, type and clamping from here, not from the getter.
-  4. `plasmazones/src/core/interfaces/isettings.h`: the ISettings signal.
-  5. `plasmazones/src/config/settings.h`: Q_PROPERTY, getter and setter, with **no member variable**.
-  6. The matching `plasmazones/src/config/settings/*.cpp`: the store-backed getter and setter. There is **no** load, save or reset arm. Persistence goes through the store.
+  4. `libs/plasmazones-core/src/core/interfaces/isettings.h`: the ISettings signal.
+  5. `libs/plasmazones-core/src/config/settings.h`: Q_PROPERTY, getter and setter, with **no member variable**.
+  6. The matching `libs/plasmazones-core/src/config/settings/*.cpp`: the store-backed getter and setter. There is **no** load, save or reset arm. Persistence goes through the store.
 - A clamped setter must write first and compare after, because the schema's coercion runs on the write.
 - **Key strings**: every config group or key string goes through a `ConfigDefaults::` accessor. Any inline `QStringLiteral("Some.Group")` for a config key is a finding. v2 groups are dot-paths that mirror the UI hierarchy. Key accessors are generic and disambiguated by group.
 - **No ad-hoc backwards compatibility** (the most-violated rule): no per-key migration for renames within a schema version, no fallback reads from legacy groups, no writing empty strings to clear obsolete keys. Old values are silently dropped by design.
@@ -29,7 +29,7 @@ Read by `phosphor-works:config-reviewer` in addition to its own instructions.
 - **Per-page reset and discard**: a baseline snapshot, the `pageOwnedConfigKeys` manifest and a value-based dirty check. A page's reset must touch only its own subtree. Shared-blob domains wiped siblings before, so check any new page wiring.
 - **Editor settings are separate** (EditorController, a separate process). Daemon settings that leak into the editor path, or the reverse, are an architecture finding.
 - **Profiles**: config and rules delta and inheritance with a staged apply. Mutations must go through the staging path, not direct backend writes.
-- **Qt and licensing**: `QLatin1String` for JSON keys, `PhosphorI18n::tr()` in C++, QUuid with braces except in filesystem paths, GPL for `plasmazones/src/**`, LGPL for the phosphor libraries.
+- **Qt and licensing**: `QLatin1String` for JSON keys, `PhosphorI18n::tr()` in C++, QUuid with braces except in filesystem paths, GPL for the PlasmaZones program folders and `libs/`, LGPL for the phosphor libraries.
 
 ## Contradiction with Afterglow
 
