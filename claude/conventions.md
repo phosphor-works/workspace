@@ -64,9 +64,10 @@ of order.
   in behavior works: verify it live where the repository's verify skill says so.
 - The shared git hooks run clang-format and qmlformat on the staged files and check the commit message.
   `lefthook install` sets them up in a checkout, and `workspace/tools/setup` runs it in every repository.
-- `.clang-format`, `.editorconfig`, `CMakePresets.json` and the shared git hooks come from `workspace/tools/sync`
-  and `workspace/lefthook/common.yml`. Never change them in a repository: change them in `workspace` and run
-  `tools/sync`. Every C++ repository has the presets `dev` (Debug, `build/`), `release`, `relwithdebinfo` and `asan`.
+- `.clang-format`, `.editorconfig`, `CMakePresets.json`, `CONTRIBUTING.md` and the shared git hooks come from
+  `workspace/tools/sync` and `workspace/lefthook/common.yml`. Never change them in a repository: change them in
+  `workspace` and run `tools/sync`. Every C++ repository has the presets `dev` (Debug, `build/`), `release`,
+  `relwithdebinfo` and `asan`.
 - The C++ CI comes from `workspace/.github/workflows/cpp-ci.yml`. The `ci.yml` of a library, Afterglow or Lambent
   only calls it with what differs (the pin file, the preset, the Nix package check). Change the jobs there, not in a
   repository. A warning fails the build, and the lint checks every tracked C++ and QML file. PlasmaZones still has
@@ -180,8 +181,8 @@ action ("Install a pack").
 - A README holds the purpose, the main features, the shortest build and install steps, and links. Procedures, API
   details, limits and examples go in `docs/`.
 - `Libraries` and `Pages` are tables with one row for each library or page and a one-sentence description.
-- `Contributing` links to `CONTRIBUTING.md` where the repository has one. `License` names the license and says
-  where the texts are.
+- `Contributing` links to the repository's `CONTRIBUTING.md`. `License` names the license and says where the texts
+  are.
 - Link to a page of the same repository with a relative path, and to another repository with its full GitHub URL.
 - A page tells how the product is now. Do not put plans, audits, status reports, session summaries, dates of work
   or TODO lists in a repository. Planned work is an issue in the `workspace` repository.

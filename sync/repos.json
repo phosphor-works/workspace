@@ -38,5 +38,90 @@
     "phosphor-shell-libs": "collection",
     "Lambent": "app"
   },
+  "contributing": {
+    "common": [["The configuration files, such as `.editorconfig` and `lefthook.yml`", "CC0-1.0"]],
+    "kinds": {
+      "library": {
+        "parts": [["The libraries in `libs/`, with their tests", "LGPL-2.1-or-later"]],
+        "texts": "`LICENSES/`"
+      },
+      "app": {
+        "parts": [["The application, its tests and its tools", "GPL-3.0-or-later"],
+                  ["The libraries of the application in `libs/`, with their tests", "LGPL-2.1-or-later"]],
+        "texts": "`LICENSES/`"
+      }
+    },
+    "repos": {
+      "phosphor-libs": { "kind": "library", "texts": "`COPYING.LESSER`" },
+      "phosphor-engine-libs": { "kind": "library", "texts": "`COPYING.LESSER`" },
+      "phosphor-shell-libs": {
+        "parts": [["The libraries in `libs/`, with their tests", "LGPL-2.1-or-later"],
+                  ["The example programs in `examples/`", "GPL-3.0-or-later"]],
+        "texts": "`COPYING.LESSER` and `examples/LICENSE`"
+      },
+      "phosphor-components": { "kind": "library", "texts": "`COPYING.LESSER`" },
+      "phosphor-shader-packs": {
+        "parts": [["The overlay family in `packs/overlay/`, with its shared contract", "GPL-3.0-or-later"],
+                  ["A pack that ports GPL code, such as the animation packs that port Burn-My-Windows",
+                   "GPL-3.0-or-later"],
+                  ["The other packs, and the shared contracts of the surface, animation and pointer families",
+                   "LGPL-2.1-or-later"],
+                  ["The pack metadata, the curves, the build files and the scripts", "LGPL-2.1-or-later"]],
+        "texts": "`LICENSES/`"
+      },
+      "PlasmaZones": {
+        "parts": [["The applications, their libraries, tests, tools, data and documentation", "GPL-3.0-or-later"],
+                  ["The AppStream metadata", "CC0-1.0"]],
+        "texts": "`LICENSES/`"
+      },
+      "Lambent": {
+        "parts": [["The application, its tests and its tools", "GPL-3.0-or-later"]],
+        "texts": "`LICENSE`"
+      },
+      "Afterglow": {
+        "parts": [["The applications `afterglow`, `aglow-mux` and `aglow`, the tools and their tests",
+                   "GPL-3.0-or-later"],
+                  ["The libraries in `libs/`, with their tests", "LGPL-2.1-or-later"],
+                  ["The bundled shader packs in `data/shaders/`", "LGPL-2.1-or-later"],
+                  ["The examples in `examples/`", "GPL-3.0-or-later, or LGPL-2.1-or-later for most shader packs"]],
+        "texts": "`LICENSES/`"
+      },
+      "Facet": {
+        "parts": [["The application, its tests and its tools", "GPL-3.0-or-later"]],
+        "texts": "`LICENSE`"
+      },
+      "Phosphor": {
+        "parts": [["The compositor, its tests and its tools", "GPL-3.0-or-later"]],
+        "texts": "`LICENSE`"
+      },
+      "branding": {
+        "parts": [["The brand assets, the scripts and the build files", "CC-BY-SA-4.0"],
+                  ["The palette in `palette/` and the Matugen templates in `matugen/`", "GPL-3.0-or-later"]],
+        "texts": "`LICENSE`"
+      },
+      "packaging": {
+        "parts": [["The recipes, the CI images and the workflows", "GPL-3.0-or-later"]],
+        "texts": "`LICENSE`"
+      },
+      "design-language": {
+        "parts": [["The storybook in `storybook/`, with its tests", "LGPL-2.1-or-later"]],
+        "texts": "`COPYING.LESSER`"
+      },
+      "phosphor-bots": {
+        "parts": [["The bots, their tests and their tools", "GPL-3.0-or-later"]],
+        "texts": "`LICENSES/`"
+      },
+      "website": {
+        "parts": [["The code and the content of the site", "GPL-3.0-or-later"],
+                  ["The brand assets from the branding repository", "CC-BY-SA-4.0"]],
+        "texts": "`LICENSE`"
+      },
+      "workspace": {
+        "parts": [["The tools, the CI workflows, the Claude Code plugins and the app templates", "GPL-3.0-or-later"],
+                  ["The library templates in `templates/library/`", "LGPL-2.1-or-later"]],
+        "texts": "`LICENSES/`"
+      }
+    }
+  },
   "ref": "v4"
 }
