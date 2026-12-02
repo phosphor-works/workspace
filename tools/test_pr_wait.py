@@ -91,5 +91,36 @@ class Classify(unittest.TestCase):
         self.assertEqual(pw.classify(theirs, pw.checks(green), False), 'passed')
 
 
+class NoChecks(unittest.TestCase):
+    # A repository whose workflows run on pull requests never counts as having no checks: a late Actions
+    # queue left Afterglow#189 and #194 with no check for 10 minutes, and pr-wait merged them untested.
+    def test_a_repository_with_pull_request_ci_waits(self):
+        self.assertFalse(pw.no_checks([], False, 3600, 600, has_pr_ci=True))
+
+    def test_a_repository_without_pull_request_ci_counts_as_none(self):
+        self.assertTrue(pw.no_checks([], False, 601, 600, has_pr_ci=False))
+
+    def test_not_before_the_limit_or_after_a_check(self):
+        self.assertFalse(pw.no_checks([], False, 599, 600, has_pr_ci=False))
+        self.assertFalse(pw.no_checks([], True, 601, 600, has_pr_ci=False))
+        self.assertFalse(pw.no_checks([('A', 'PENDING', '')], False, 601, 600, has_pr_ci=False))
+
+
+class Triggers(unittest.TestCase):
+    def test_pull_request_triggers(self):
+        for text in ('on:\n  push:\n    branches: [main]\n  pull_request:\n',
+                     'on: [push, pull_request]\n',
+                     'on: pull_request\n',
+                     'on:\n  - push\n  - pull_request\n',
+                     'on:\n  pull_request_target:\n    types: [opened]\n'):
+            self.assertTrue(pw.runs_on_pull_requests(text), text)
+
+    def test_other_triggers(self):
+        for text in ('on:\n  workflow_call:\n    inputs: {}\n',
+                     'on:\n  schedule:\n    - cron: "0 3 * * *"\n  workflow_dispatch:\n',
+                     'on: push\njobs:\n  a:\n    if: github.event_name == \'pull_request\'\n'):
+            self.assertFalse(pw.runs_on_pull_requests(text), text)
+
+
 if __name__ == '__main__':
     unittest.main()
