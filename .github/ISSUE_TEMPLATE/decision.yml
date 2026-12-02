@@ -21,10 +21,13 @@ body:
         - phosphor-engine-libs
         - phosphor-shell-libs
         - phosphor-components
+        - phosphor-shader-packs
         - packaging
         - workspace
         - design-language
         - branding
+        - phosphor-bots
+        - website
     validations:
       required: true
   - type: dropdown
