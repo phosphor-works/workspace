@@ -52,14 +52,14 @@
       }
     },
     "repos": {
-      "phosphor-libs": { "kind": "library", "texts": "`COPYING.LESSER`" },
-      "phosphor-engine-libs": { "kind": "library", "texts": "`COPYING.LESSER`" },
+      "phosphor-libs": { "kind": "library" },
+      "phosphor-engine-libs": { "kind": "library" },
       "phosphor-shell-libs": {
         "parts": [["The libraries in `libs/`, with their tests", "LGPL-2.1-or-later"],
                   ["The example programs in `examples/`", "GPL-3.0-or-later"]],
-        "texts": "`COPYING.LESSER` and `examples/LICENSE`"
+        "texts": "`LICENSES/`"
       },
-      "phosphor-components": { "kind": "library", "texts": "`COPYING.LESSER`" },
+      "phosphor-components": { "kind": "library" },
       "phosphor-shader-packs": {
         "parts": [["The overlay family in `packs/overlay/`, with its shared contract", "GPL-3.0-or-later"],
                   ["A pack that ports GPL code, such as the animation packs that port Burn-My-Windows",
@@ -76,7 +76,7 @@
       },
       "Lambent": {
         "parts": [["The application, its tests and its tools", "GPL-3.0-or-later"]],
-        "texts": "`LICENSE`"
+        "texts": "`LICENSES/`"
       },
       "Afterglow": {
         "parts": [["The applications `afterglow`, `aglow-mux` and `aglow`, the tools and their tests",
@@ -88,24 +88,24 @@
       },
       "Facet": {
         "parts": [["The application, its tests and its tools", "GPL-3.0-or-later"]],
-        "texts": "`LICENSE`"
+        "texts": "`LICENSES/`"
       },
       "Phosphor": {
         "parts": [["The compositor, its tests and its tools", "GPL-3.0-or-later"]],
-        "texts": "`LICENSE`"
+        "texts": "`LICENSES/`"
       },
       "branding": {
         "parts": [["The brand assets, the scripts and the build files", "CC-BY-SA-4.0"],
                   ["The palette in `palette/` and the Matugen templates in `matugen/`", "GPL-3.0-or-later"]],
-        "texts": "`LICENSE`"
+        "texts": "`LICENSES/`"
       },
       "packaging": {
         "parts": [["The recipes, the CI images and the workflows", "GPL-3.0-or-later"]],
-        "texts": "`LICENSE`"
+        "texts": "`LICENSES/`"
       },
       "design-language": {
         "parts": [["The storybook in `storybook/`, with its tests", "LGPL-2.1-or-later"]],
-        "texts": "`COPYING.LESSER`"
+        "texts": "`LICENSES/`"
       },
       "phosphor-bots": {
         "parts": [["The bots, their tests and their tools", "GPL-3.0-or-later"]],
@@ -114,7 +114,7 @@
       "website": {
         "parts": [["The code and the content of the site", "GPL-3.0-or-later"],
                   ["The brand assets from the branding repository", "CC-BY-SA-4.0"]],
-        "texts": "`LICENSE`"
+        "texts": "`LICENSES/`"
       },
       "workspace": {
         "parts": [["The tools, the CI workflows, the Claude Code plugins and the app templates", "GPL-3.0-or-later"],
