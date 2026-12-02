@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Phosphor Works Team
+# SPDX-License-Identifier: CC0-1.0
+#
+# Licenses for files that cannot carry an SPDX header. The code of this
+# repository is GPL-3.0-or-later, its configuration CC0-1.0; see each file.
+# The REUSE.toml of a new repository is templates/common/REUSE.toml.in, so
+# that it does not apply to the templates here.
+
+version = 1
+
+# JSON has no comment syntax: the configuration of Claude Code, of the
+# plugins and of tools/sync.
+[[annotations]]
+path = [
+    ".claude/settings.json",
+    ".claude-plugin/marketplace.json",
+    "plugins/*/.claude-plugin/plugin.json",
+    "plugins/phosphor-works/hooks/hooks.json",
+    ".gitignore",
+    "CMakePresets.json",
+    "sync/repos.json",
+    "templates/common/.claude/settings.json",
+    "templates/common/.gitignore",
+]
+SPDX-FileCopyrightText = "2026 Phosphor Works Team"
+SPDX-License-Identifier = "CC0-1.0"
+
+# The shared block of every CLAUDE.md. tools/sync writes it after the SPDX
+# lines of each repository, so it has none of its own.
+[[annotations]]
+path = "sync/claude-header.md"
+SPDX-FileCopyrightText = "2026 Phosphor Works Team"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Templates whose header names @LICENSE@, which tools/new-repo replaces with
+# the license of the new repository.
+[[annotations]]
+path = [
+    "templates/app/README.md",
+    "templates/common/.github/ci/arch-packages.txt",
+    "templates/common/.github/workflows/ci.yml",
+    "templates/common/CMakeLists.txt.in",
+    "templates/common/cmake/@PROJECT@Dependencies.cmake.in",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Phosphor Works Team"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "templates/library/README.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Phosphor Works Team"
+SPDX-License-Identifier = "LGPL-2.1-or-later"

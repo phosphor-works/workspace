@@ -142,7 +142,7 @@ hardcoded `vec2(amount, 0)` smears sideways on a vertical strip), `iHasOldWindow
 | `audio.glsl` | LGPL | spectrum sampler, needs `"audio": true` |
 | `bmw_compat.glsl` | **GPL-3.0** | Burn-My-Windows shim. Including it makes the pack GPL. Do not use in a theme |
 
-Theme packs are PlasmaZones-original: header `SPDX-License-Identifier: LGPL-2.1-or-later`. A
+Theme packs are PlasmaZones-original: their `SPDX-License-Identifier` is `LGPL-2.1-or-later`. A
 pack that ports copyleft upstream code (a GPL shader, whether or not through `bmw_compat`)
 stays `GPL-3.0-or-later` and carries a second `SPDX-FileCopyrightText` line crediting the
 upstream author; a port of permissively licensed upstream (MIT gl-transitions) may be LGPL.

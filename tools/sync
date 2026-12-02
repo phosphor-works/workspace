@@ -97,6 +97,7 @@ DOCUMENT_SKIP = re.compile(r'^(\.claude|\.github|LICENSES|templates|plugins|src/
                            r'|(^|/)(CLAUDE|CHANGELOG|CHANGES|CONTRIBUTING|SKILL)\.md$')
 WORKFLOW_USE = re.compile(r'(phosphor-works/workspace/\.github/workflows/[\w.-]+\.ya?ml)@([\w./-]+)')
 REMOTE_REF = re.compile(r'(git_url: ' + re.escape(REMOTE_URL) + r'\n\s+ref: )(\S+)')
+# REUSE-IgnoreStart: SPDX lines of the files that this script writes or checks.
 LEFTHOOK_MINIMAL = f"""# SPDX-FileCopyrightText: 2026 Phosphor Works Team
 # SPDX-License-Identifier: CC0-1.0
 #
@@ -109,6 +110,7 @@ remotes:
     configs:
       - {REMOTE_CONFIG}
 """
+# REUSE-IgnoreEnd
 
 
 def all_repos():
@@ -430,8 +432,10 @@ def document_problems(root, readme_kind):
         lines = (root / rel).read_text().splitlines()
         problems = []
         body = [line for line in lines if not line.startswith('<!-- SPDX-')]
+        # REUSE-IgnoreStart: the SPDX line that a page must start with.
         if not any(line.startswith('<!-- SPDX-License-Identifier:') for line in lines[:3]):
             problems.append('does not start with the SPDX lines')
+        # REUSE-IgnoreEnd
         text = [line for line in body if line.strip()]
         if not text or not text[0].startswith('# '):
             problems.append('does not start with a # title')

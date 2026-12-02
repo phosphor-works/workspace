@@ -47,8 +47,8 @@ change set as the PlasmaZones branch (`workspace/tools/change start NAME phospho
 ## Licence
 
 - `metadata.json` and curve JSON carry NO header: `REUSE.toml` of phosphor-shader-packs licenses them. Each
-  `.frag`/`.vert`/`.glsl` opens with `// SPDX-FileCopyrightText: 2026 Phosphor Works Team` and
-  `// SPDX-License-Identifier: …`. Keep an existing file's licence. A texture or other file without comments needs an
+  `.frag`/`.vert`/`.glsl` opens with `// SPDX-FileCopyrightText: 2026 Phosphor Works Team` and an
+  `SPDX-License-Identifier` line. Keep an existing file's licence. A texture or other file without comments needs an
   entry in `REUSE.toml`.
 - New original shader: `LGPL-2.1-or-later` for animation, pointer and surface, `GPL-3.0-or-later` for overlay
   (phosphor-shader-packs' CLAUDE.md).
