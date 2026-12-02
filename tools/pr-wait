@@ -21,8 +21,10 @@ is true, and the tool does not wait for the other checks of that PR:
   closed       the PR was closed without a merge.
   merged       the PR is merged (by --merge, or by someone else).
   passed       every check passed or was skipped (without --merge).
-  no-checks    no check started within --no-checks seconds. Some repositories have no CI;
-               with --merge such a PR is merged.
+  no-checks    the repository has no workflow that runs on a pull request, and no check
+               started within --no-checks seconds. With --merge such a PR is merged. In a
+               repository whose workflows run on pull requests, a PR with no check waits for
+               its checks (until --timeout): a late Actions queue is not a lack of CI.
   draft        with --merge: every check passed, but the PR is a draft. It is not merged.
   unmergeable  with --merge: every check passed, but GitHub refused the merge (the tool prints why).
   not-mine     with --merge: someone else opened the PR. The tool never merges it.
@@ -42,6 +44,7 @@ Needs an authenticated gh.
 """
 
 import argparse
+import base64
 import json
 import re
 import subprocess
@@ -113,6 +116,34 @@ def classify(pr, found, merge):
     return None
 
 
+def runs_on_pull_requests(workflow):
+    """Whether the text of a GitHub Actions workflow names a pull request trigger."""
+    return re.search(r'^\s*on\s*:.*\bpull_request(_target)?\b|^\s*-?\s*pull_request(_target)?\s*:?\s*$',
+                     workflow, re.MULTILINE) is not None
+
+
+def no_checks(found, seen_check, waited, limit, has_pr_ci):
+    """Whether a PR that is still waiting counts as having no checks."""
+    return not found and not seen_check and waited > limit and not has_pr_ci
+
+
+def repo_has_pr_ci(owner, repo):
+    """Whether a workflow of the repository's default branch runs on pull requests. When GitHub
+    does not answer, the answer is True: the PR then waits for checks, and is never merged untested."""
+    r = gh('api', f'repos/{owner}/{repo}/contents/.github/workflows')
+    if r.returncode:
+        return 'Not Found' not in r.stderr and 'HTTP 404' not in r.stderr
+    for entry in json.loads(r.stdout):
+        if not entry['name'].endswith(('.yml', '.yaml')):
+            continue
+        f = gh('api', entry['url'], '-q', '.content')
+        if f.returncode:
+            return True
+        if runs_on_pull_requests(base64.b64decode(f.stdout).decode('utf-8', 'replace')):
+            return True
+    return False
+
+
 def gh(*args):
     return subprocess.run(['gh', *args], capture_output=True, text=True)
 
@@ -170,7 +201,8 @@ def main():
     parser.add_argument('--interval', type=int, default=60, help='seconds between rounds (default 60)')
     parser.add_argument('--timeout', type=int, default=4 * 3600, help='seconds before it gives up (default 4 h)')
     parser.add_argument('--no-checks', type=int, default=600,
-                        help='seconds with no check before a PR counts as having none (default 600)')
+                        help='seconds with no check before a PR in a repository with no pull request '
+                             'workflow counts as having none (default 600)')
     args = parser.parse_args()
     if args.in_order and not args.merge:
         parser.error('--in-order needs --merge')
@@ -179,7 +211,7 @@ def main():
 
     prs = [parse(p) for p in args.prs]
     names = {p: f'{p[1]}#{p[2]}' for p in prs}
-    result, seen_check = {}, {}
+    result, seen_check, has_pr_ci = {}, {}, {}
     start = time.monotonic()
     while True:
         waiting = [p for p in prs if p not in result]
@@ -195,7 +227,10 @@ def main():
                 seen_check[p] = True
             state = classify(pr, found, args.merge)
             if state is None and not found and not seen_check.get(p) and time.monotonic() - start > args.no_checks:
-                state = 'no-checks'
+                if p[:2] not in has_pr_ci:
+                    has_pr_ci[p[:2]] = repo_has_pr_ci(*p[:2])
+                if no_checks(found, seen_check.get(p), time.monotonic() - start, args.no_checks, has_pr_ci[p[:2]]):
+                    state = 'no-checks'
             if state is None:
                 continue
             if args.merge and state == 'no-checks' and not pr['mine']:
