@@ -14,7 +14,7 @@ libs/<app>-core. NAME is the repository name: phosphor-<name>-libs for a library
 repository, the program's name (CamelCase) for an app.
 
 Both build on phosphor-libs, pinned at the commit main has now, and get the shared
-CI (cpp-ci.yml), presets, .clang-format, .editorconfig and git hooks (tools/sync),
+CI (cpp-ci.yml), presets, .clang-format, .editorconfig, CONTRIBUTING.md and git hooks (tools/sync),
 the Claude Code settings, a CLAUDE.md that imports the conventions, REUSE licensing
 and a test. The repository is added to workspace.repos, sync/repos.json and the
 superbuild in this checkout, and git init runs in the new one.
@@ -131,6 +131,10 @@ def register(name, kind):
     presets = text.index('"presets": {')
     close = text.index('\n  }', presets)
     text = text[:close] + f',\n    "{name}": {{}}' + text[close:]
+    # CONTRIBUTING.md, with the license table of its kind.
+    contributing = text.index('"repos": {', text.index('"contributing": {'))
+    close = text.index('\n    }', contributing)
+    text = text[:close] + f',\n      "{name}": "{kind}"' + text[close:]
     json.loads(text)
     manifest.write_text(text)
 

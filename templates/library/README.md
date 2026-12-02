@@ -36,9 +36,8 @@ app against a local checkout, configure the app with `-DCPM_@REPO@_SOURCE=/path/
 
 ## Contributing
 
-Read the [phosphor-works conventions](https://github.com/phosphor-works/workspace/blob/main/claude/conventions.md)
-before you open a pull request. Use Conventional Commits, and write all text in controlled English (ASD-STE100).
-Pull requests merge by rebase, so each commit lands on `main` as it is. Make each commit complete.
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to propose a change, which licenses apply, and how to sign off your
+commits.
 
 ## License
 

@@ -38,6 +38,11 @@ sync/repos.json says what goes where:
   A recipe in the packaging repository belongs to the app that its top
   directory names (plasmazones/ is PlasmaZones), and is checked against the
   pins of that app's checkout.
+- "contributing": the repositories that get CONTRIBUTING.md, written from
+  sync/CONTRIBUTING.md. Its table of licenses comes from the data of each
+  repository: "parts" (each part and its license) and "texts" (where the
+  license texts are). A repository gives these itself, or names a "kind" of
+  "kinds" and changes what differs. The "common" parts come last in every table.
 - "documents": the repositories whose READMEs and docs/ pages --check holds
   to the shapes of "Documents" in claude/conventions.md, each with the shape
   of its own README.md ("app", "collection" or "other").
@@ -66,6 +71,7 @@ REMOTE_URL = 'https://github.com/phosphor-works/workspace'
 REMOTE_CONFIG = 'lefthook/common.yml'
 REF = MANIFEST['ref']
 CLAUDE_HEADER = HERE / 'sync' / 'claude-header.md'
+CONTRIBUTING = HERE / 'sync' / 'CONTRIBUTING.md'
 CLAUDE_BEGIN = '<!-- BEGIN shared:'
 CLAUDE_END = '<!-- END shared -->'
 # The sections of a CLAUDE.md after the shared block, in this order. The
@@ -153,6 +159,23 @@ def presets(extra):
     return json.dumps(data, indent=4) + '\n'
 
 
+def contributing(repo):
+    """The CONTRIBUTING.md of REPO, or None when "contributing" does not list it."""
+    data = MANIFEST.get('contributing', {})
+    spec = data.get('repos', {}).get(repo)
+    if spec is None:
+        return None
+    if isinstance(spec, str):
+        spec = {'kind': spec}
+    kind = spec.get('kind')
+    if kind is not None and kind not in data['kinds']:
+        sys.exit(f'sync/repos.json: {repo} names the contributing kind "{kind}", which "kinds" does not have')
+    merged = {**data['kinds'].get(kind, {}), **spec}
+    table = '\n'.join(f'| {part} | {license_id} |' for part, license_id in merged['parts'] + data.get('common', []))
+    return (CONTRIBUTING.read_text().replace('@REPO@', repo).replace('@PARTS@', table)
+            .replace('@TEXTS@', merged['texts']))
+
+
 def expected_files(repo):
     """{relative path: content} of the files this repository must hold exactly."""
     out = {}
@@ -161,6 +184,9 @@ def expected_files(repo):
             out[entry['path']] = (HERE / entry['source']).read_text()
     if repo in MANIFEST['presets']:
         out['CMakePresets.json'] = presets(MANIFEST['presets'][repo])
+    text = contributing(repo)
+    if text is not None:
+        out['CONTRIBUTING.md'] = text
     return out
 
 

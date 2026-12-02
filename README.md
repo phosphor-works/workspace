@@ -157,6 +157,11 @@ its BEGIN and END markers. The remaining part of the file belongs to the reposit
 their order (`SECTIONS` in `tools/sync`). `--check` reports a section that is missing, unknown or in the wrong
 position.
 
+Each repository holds a `CONTRIBUTING.md`, from `sync/CONTRIBUTING.md`. It tells an outside contributor how to propose
+a change, which licenses apply, and how to sign off each commit (the Developer Certificate of Origin). Its table of
+licenses is different in each repository. `"contributing"` in `sync/repos.json` gives the parts and the licenses of
+each repository, or the kind (`library` or `app`) whose table it uses. `--check` reports a copy that differs.
+
 `tools/sync --check` also compares the pins. A repository can pin a library that pins a third repository too. Then
 the repository must pin the same commit of that third repository, because the first pin wins in the build, and the
 library was tested with its own pin. The check reads the pins of the library at the pinned commit from its sibling
@@ -234,6 +239,11 @@ To check a change, use these commands:
 | One plugin | `claude plugin validate plugins/<plugin>` |
 | The tests of the guard | `python3 -I plugins/phosphor-works/hooks/guard/test_guard.py` |
 | The front matter of the lessons | `sh plugins/phosphor-works/hooks/lessons/lessons.sh check` |
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to propose a change, which licenses apply, and how to sign off your
+commits.
 
 ## License
 
