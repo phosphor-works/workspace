@@ -28,7 +28,12 @@
 #   * Lint: clang-format and qmlformat over every tracked C++ and QML file.
 #   * Nix, where the repository has a flake: `nix flake check` (the package
 #     with its tests in the sandbox), the package, `nix-verify` on the
-#     package, and the dev shell, on x86_64 and aarch64.
+#     package, and the dev shell, on x86_64 and aarch64. When the package
+#     has `passthru.dependencies`, the derivations that it builds from pinned
+#     sources and that are not the repository's own code (the Phosphor
+#     libraries of an app, say), the job caches their closure with
+#     cache-nix-action. A push to main saves it, and every run restores it,
+#     so a run that changes only the repository's code builds only that.
 #
 # A pull request that changes only documentation (Markdown, docs/, the
 # license texts, REUSE.toml, the Claude Code settings) builds and tests
@@ -396,6 +401,36 @@ jobs:
       - name: Show flake outputs
         run: nix flake show
 
+      # The key is the store path of passthru.dependencies. Nix computes it
+      # from everything that the dependencies are built from: the nixpkgs of
+      # flake.lock, the pinned archives and their recipes. One key holds
+      # exactly one closure, and a pin or flake.lock that changes makes a new
+      # key. A package without the attribute caches nothing.
+      - name: Find the dependencies of the package
+        id: deps
+        shell: bash
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          set -euo pipefail
+          path=$(nix eval --raw .#default --apply 'p: if p ? dependencies then p.dependencies.outPath else ""')
+          if [ -z "$path" ]; then
+            echo "The package has no passthru.dependencies, so nothing is cached."
+            exit 0
+          fi
+          echo "Dependencies: $path"
+          hash=$(basename "$path" | cut -d- -f1)
+          echo "key=nix-deps-$SYSTEM-$hash" >> "$GITHUB_OUTPUT"
+
+      # A pull request reads the entries of main. Only the exact key: an entry
+      # of other pins holds other dependencies, which this run builds anyway.
+      - name: Restore the dependencies
+        id: deps-restore
+        if: steps.deps.outputs.key != ''
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569  # v7.0.2
+        with:
+          primary-key: ${{ steps.deps.outputs.key }}
+
       # --fallback: build from source if a binary substitute fails, so a
       # transient cache.nixos.org fault does not turn a good build red.
       - name: Flake check (build and test)
@@ -414,3 +449,29 @@ jobs:
 
       - name: Verify the dev shell
         run: nix develop --fallback -c cmake --version
+
+      # On a push to main whose key has no entry yet. The store keeps only the
+      # closure of the dependencies, and the Nix of the runner: everything else
+      # is collected first (the package, the compilers, the flake inputs), so
+      # the entry stays small next to the compiler caches of the other jobs.
+      # always(): a package whose tests fail still built its dependencies.
+      - name: Keep only the dependencies in the store
+        id: deps-gc
+        if: >-
+          always() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.deps.outputs.key != '' && steps.deps-restore.outputs.hit-primary-key != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix build --fallback --out-link "$RUNNER_TEMP/nix-dependencies" .#default.dependencies
+          rm -f result result-*
+          nix store gc
+          echo "Closure of the dependencies:"
+          nix path-info --recursive --closure-size --human-readable "$RUNNER_TEMP/nix-dependencies" | sort -k2 -h | tail -15
+          echo "Store: $(du -sh /nix/store | cut -f1)"
+
+      - name: Save the dependencies
+        if: always() && steps.deps-gc.outcome == 'success'
+        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569  # v7.0.2
+        with:
+          primary-key: ${{ steps.deps.outputs.key }}
