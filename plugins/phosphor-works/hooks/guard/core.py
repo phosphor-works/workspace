@@ -402,9 +402,10 @@ MESSAGES = {
 }
 
 # Local state that never goes into git, in every repository: Python caches, build trees (build/, build-asan/),
-# .cache and Claude Code's own state. A file whose name starts with "build" is a source file (build-inspector.luau).
+# .cache and Claude Code's own state. A file whose name starts with "build" is a source file (build-inspector.luau),
+# and so is a skill called build (plugins/<plugin>/skills/build/SKILL.md).
 LOCAL_PATHS = [
-    (r'(^|/)(__pycache__|\.cache)(/|$)|(^|/)build[^/]*/|(^|/)build[^/.]*$', '__pycache__/, build*/, .cache/'),
+    (r'(^|/)(__pycache__|\.cache)(/|$)|(^|(?<!skills)/)build([^/]*/|[^/.]*$)', '__pycache__/, build*/, .cache/'),
     (r'(^|/)\.claude/(worktrees|audit-|final-report|settings\.local|scheduled_tasks)',
      '.claude/worktrees/, .claude/settings.local.json, the .claude/audit-* ledgers'),
 ]
