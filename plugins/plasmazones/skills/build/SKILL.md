@@ -43,7 +43,7 @@ preset) adds ASan and UBSan. Add `PLASMAZONES_BUILD_TOOLS` to the `grep` of the 
 
 ## Test
 
-The test presets ask for 6 jobs. Pass `-j3` to `ctest`.
+The test presets run 3 jobs. Pass `-j8` to `ctest`.
 
 Each program and library has its own tests folder: `plasmazones/tests/`
 (the daemon and the tests that cross programs), `settings/tests/`,

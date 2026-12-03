@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Build and test Afterglow
 
-Follow `phosphor-works:build` first: the memory cap, one build at a time with 3 jobs, the warning check,
+Follow `phosphor-works:build` first: the build lock, the memory cap, the job count, the warning check,
 `--no-tests=error`, never install, and why subagents never build. This skill adds what is Afterglow's own.
 `docs/BUILD.md` and `docs/TESTING.md` are the user-facing versions of this procedure.
 
@@ -25,7 +25,7 @@ Add `AFTERGLOW_[A-Z_]+` to the `grep` of the shared skill to see each directory'
 | `build-release` | Release | ON | Performance numbers and release checks |
 | `build-prof` | RelWithDebInfo | ON | Profiling with `perf` |
 | `build-fuzz` | RelWithDebInfo, clang for C and C++, `AFTERGLOW_BUILD_FUZZERS=ON`, `BUILD_TESTING=OFF` | OFF | The libFuzzer targets `afterglow_vtfuzz`, `afterglow_protofuzz`, `afterglow_imagefuzz` and `afterglow_muxfuzz`, and the seed writer `afterglow_imagefuzz_seeds`, only. Build them by name: the other binaries are not supported there (zlib-ng and the image codecs are instrumented in place). The fuzz option turns `aglow` off. Make it when you fuzz, with the commands in `docs/TESTING.md`. |
-| `build-asan` | Debug with ASan and UBSan at `-O1` (`asan` preset) | — | Make it when you look for memory errors, and before a PR that changes a parser, a protocol or a pane's memory. Build it with `-j2`: at `-j4` the compiles hit the 6 GB cap. `docs/TESTING.md` "Sanitizer build" has the three runs (errors, leaks with `-LE gpu`, native). `aglow` links dynamically there, and `aglow_static` is left out. |
+| `build-asan` | Debug with ASan and UBSan at `-O1` (`asan` preset) | — | Make it when you look for memory errors, and before a PR that changes a parser, a protocol or a pane's memory. Build it with `-j4`, not the `-j6` of the shared skill. Its compiles filled 6 GB at `-j4`, so a higher count can fill the 12 GB cap. `docs/TESTING.md` "Sanitizer build" has the three runs (errors, leaks with `-LE gpu`, native). `aglow` links dynamically there, and `aglow_static` is left out. |
 
 ## aglow
 
@@ -99,7 +99,8 @@ that names a checkout fails or changes for no reason in this repository, check t
 - Never edit a checkout that a build directory compiles from. Update one only with the user's approval. A Phosphor
   change goes through a phosphor-libs branch and pull request. Tell the user what Phosphor needs.
 - The renderer uses Qt private APIs. After a Qt update, rebuild everything in the capped scope:
-  `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 cmake --build build --clean-first -j3`.
+  `flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+  cmake --build build --clean-first -j6`.
 - The pinned archives are phosphor-libs, zlib-ng, xxHash, libpng, libjpeg-turbo, libwebp and Little CMS from
   `cmake/AfterglowDependencies.cmake`, and Luau and jsoncons from `cmake/PhosphorDependencies.cmake` in the pinned
   phosphor-libs tree. Offline, fill the archive directory with
@@ -107,9 +108,9 @@ that names a checkout fails or changes for no reason in this repository, check t
 
 ## Build
 
-The presets set no job count. Pass `-j2` for a whole build with the tests: at `-j3`, the 6 GB scope of the shared
-skill ran out of memory on the large test files (`NativeWindowTest.cpp`, `ScriptHostTest.cpp`), and ninja stopped.
-One target or a build that is nearly done can take `-j3`.
+The build presets run 6 jobs. Use `-j6` for a whole build with the tests, also in the `dev` preset. The large test
+files (`NativeWindowTest.cpp`, `ScriptHostTest.cpp`) need about 2.5 GB each to compile. At a higher count they fill
+the 12 GB scope of the shared skill, and ninja stops. One target without tests can take `-j8`.
 
 - The session runs in a pane of the user's Afterglow. Each pane has a systemd scope of its own
   (`Terminal.paneScopes`), so when memory runs out, systemd-oomd ends that pane, which is this session. An

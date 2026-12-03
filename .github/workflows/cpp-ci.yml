@@ -267,8 +267,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Every core of the runner: the presets build with 3 jobs, the
-          # memory cap of a desktop.
+          # Every core of the runner: the presets build with 6 jobs, the
+          # count that fits the memory cap of a desktop.
           cmake --build --preset "$PRESET" -j "$(nproc)" -- -k 0 2>&1 | tee "$RUNNER_TEMP/build.log"
           pattern=':[0-9]+:[0-9]+: warning:|^(cc1|cc1plus|gcc|g\+\+|clang|clang\+\+|collect2|lto-wrapper|ld|ld\.bfd|ld\.lld|ld\.gold|/usr/bin/ld): warning:'
           if grep -qE "$pattern" "$RUNNER_TEMP/build.log"; then

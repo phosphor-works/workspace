@@ -86,7 +86,7 @@ gitignored; delete it before handing over anyway.
 ## 3. The bundled-tree tests (only for `--into repo`)
 
 These tests read the pinned packs. To run them against the phosphor-shader-packs worktree, configure
-once with `-DBUILD_TESTING=ON -DCPM_phosphor-shader-packs_SOURCE=<worktree>`, build with `-j3`, then:
+once with `-DBUILD_TESTING=ON -DCPM_phosphor-shader-packs_SOURCE=<worktree>`, build with `-j8`, then:
 
 ```bash
 ctest --test-dir build -N | grep -E 'strip_pack_contract|shell_chrome'   # both are conditional targets, see below

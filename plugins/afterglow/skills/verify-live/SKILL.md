@@ -23,8 +23,8 @@ closes windows or kills processes there damages their work.
 1. Build the test binary:
 
    ```sh
-   systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
-       cmake --build build -j3 --target afterglow_native_tests
+   flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+       cmake --build build -j6 --target afterglow_native_tests
    ```
 
 2. Run it in a headless nested KWin. The runner starts itself under `dbus-run-session`, so KWin gets a private
@@ -36,7 +36,7 @@ closes windows or kills processes there damages their work.
    foreground.
 
    ```sh
-   systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
+   flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
        python3 tools/headless_native.py > <scratchpad>/native.log 2>&1; echo $?
    grep -E '^\[  (FAILED|PASSED) |^\[==' <scratchpad>/native.log
    ```
@@ -68,7 +68,8 @@ Three tests show a read of freed memory only with AddressSanitizer:
 window or a pane, build the `asan` preset (`build-asan`, steps 1 and 2 of "Sanitizer build" in docs/TESTING.md) and
 run only them. LeakSanitizer stays off: the Vulkan loader, libdbus and the GPU driver keep memory until the exit.
 
-    systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 env ASAN_OPTIONS=detect_leaks=0 \
+    flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+        env ASAN_OPTIONS=detect_leaks=0 \
         python3 tools/headless_native.py --binary build-asan/afterglow/afterglow_native_tests \
         --filter 'NativeWindow.AWindowWhoseOnlyPaneClosesGoesAfterThePaneAndItsDock:NativeWindow.AWindowDeletedWhileItShowsReachesNoSlotOfItsOwn:NativeWindow.WindowsDeletedWhileTheirChromeLoadsLeaveTheNextChromeSound'
 
@@ -121,7 +122,7 @@ pointer input to the tab bar or an overlay must first wait for `ChromeLayer::roo
 ## Full acceptance run (drag and drop)
 
 ```sh
-systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
     python3 afterglow/tests/native_window_acceptance.py --binary build/afterglow/afterglow_native_tests
 ```
 
