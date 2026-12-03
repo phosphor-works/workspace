@@ -20,7 +20,8 @@ is true, and the tool does not wait for the other checks of that PR:
   conflict     the PR cannot merge into its base (it conflicts).
   closed       the PR was closed without a merge.
   merged       the PR is merged (by --merge, or by someone else).
-  passed       every check passed or was skipped (without --merge).
+  passed       every check passed or was skipped (without --merge). With --merge, the tool
+               checks the PR again from a second source first (see "Before a merge").
   no-checks    the repository has no workflow that runs on a pull request, and no check
                started within --no-checks seconds. With --merge such a PR is merged. In a
                repository whose workflows run on pull requests, a PR with no check waits for
@@ -36,8 +37,29 @@ The first PR that ends badly (failed, conflict, closed, draft, unmergeable, not-
 for all of them, so an agent learns of a failure at once. --keep-going waits for every PR
 instead.
 
+On each round where the checks of a PR changed, the tool prints them with their states.
+
+Before a merge, the tool reads the head commit again through the REST API: its check runs (all
+pages), its commit statuses, and the GitHub Actions runs of that commit. It merges only when
+all of these are true:
+
+  - the REST head commit of the PR is the head commit that GraphQL gave, and the GraphQL
+    checks belong to that commit;
+  - every check run is completed and passed or was skipped, and every commit status passed;
+  - the commit has no fewer checks than the most that the tool saw for it;
+  - every workflow run of the commit is completed.
+
+When one of these is false, the PR waits for the next round, and the tool prints why. A check
+that failed in the REST answer gives the result failed. The tool prints the full list of checks
+before it merges, and merges with --match-head-commit, so a push after the check stops the merge.
+
+Before the first round, the tool runs `git fetch origin main` in the checkout that holds it. It
+stops with an error when the checkout does not contain the last commit on origin/main that
+changed tools/pr-wait: a stale copy can lack a fix that prevents an untested merge.
+
 Exit status: 0 when every PR passed or merged, 1 when one failed, 2 when one has a
-conflict, is a draft, closed, unmergeable or not-mine (or was stopped), 3 on a timeout.
+conflict, is a draft, closed, unmergeable or not-mine (or was stopped), 3 on a timeout, 4 when
+the copy of the tool is stale.
 Run it in the background and read its output: one line for each PR, then a summary.
 
 Needs an authenticated gh.
@@ -46,6 +68,7 @@ Needs an authenticated gh.
 import argparse
 import base64
 import json
+import os
 import re
 import subprocess
 import sys
@@ -59,8 +82,8 @@ query($owner: String!, $repo: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      state isDraft mergeable url author { login }
-      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+      state isDraft mergeable url headRefOid author { login }
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { totalCount nodes {
         __typename
         ... on CheckRun { name status conclusion detailsUrl }
         ... on StatusContext { context state targetUrl }
@@ -70,6 +93,7 @@ query($owner: String!, $repo: String!, $number: Int!) {
 }'''
 EXIT = {'passed': 0, 'merged': 0, 'no-checks': 0, 'failed': 1, 'conflict': 2, 'closed': 2, 'draft': 2,
         'unmergeable': 2, 'not-mine': 2, 'stopped': 2, 'timeout': 3}
+STALE = 4
 BAD = ('failed', 'conflict', 'closed', 'draft', 'unmergeable', 'not-mine')
 
 
@@ -157,8 +181,61 @@ def fetch(owner, repo, number):
     pr = data['repository']['pullRequest']
     pr['mine'] = (pr.get('author') or {}).get('login') == data['viewer']['login']
     nodes = pr['commits']['nodes']
-    rollup = nodes[0]['commit']['statusCheckRollup'] if nodes else None
+    commit = nodes[0]['commit'] if nodes else {}
+    rollup = commit.get('statusCheckRollup')
+    # The commit whose checks these are, and how many checks it has (more than 100 do not fit one page).
+    pr['checked'] = commit.get('oid')
+    pr['check_count'] = rollup['contexts']['totalCount'] if rollup else 0
     return pr, checks(rollup['contexts']['nodes'] if rollup else [])
+
+
+def rest_lines(*args):
+    """The JSON values that `gh api ARGS` prints one to a line (with --paginate and --jq), or None."""
+    r = gh('api', *args)
+    if r.returncode:
+        return None
+    return [json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+
+
+def head_checks(owner, repo, number, head, checked, most_seen):
+    """('ok' | 'wait' | 'failed', why, checks): the head commit, read again through the REST API just
+    before a merge. head is the GraphQL head commit, checked the commit of the GraphQL checks, and
+    most_seen the most checks seen for head. The checks are [(name, state, link)], as checks() gives them."""
+    if checked != head:
+        return 'wait', f'the GraphQL checks are of {str(checked)[:7]}, not of the head {head[:7]}', []
+    base = f'repos/{owner}/{repo}'
+    pull = rest_lines(f'{base}/pulls/{number}', '--jq', '{sha: .head.sha}')
+    runs = rest_lines('--paginate', f'{base}/commits/{head}/check-runs?per_page=100',
+                      '--jq', '.check_runs[] | {name, status, conclusion, details_url}')
+    statuses = rest_lines('--paginate', f'{base}/commits/{head}/status?per_page=100',
+                          '--jq', '.statuses[] | {context, state, target_url}')
+    workflows = rest_lines('--paginate', f'{base}/actions/runs?head_sha={head}&per_page=100',
+                           '--jq', '.workflow_runs[] | {name, status, html_url}')
+    if None in (pull, runs, statuses, workflows):
+        return 'wait', 'GitHub did not answer the REST check', []
+    found = [(r['name'], (r.get('conclusion') or 'PENDING').upper() if r['status'] == 'completed' else 'PENDING',
+              r.get('details_url') or '') for r in runs]
+    found += [(s['context'], 'PENDING' if s['state'] == 'pending' else s['state'].upper(), s.get('target_url') or '')
+              for s in statuses]
+    if not pull or pull[0]['sha'] != head:
+        rest_head = pull[0].get('sha', '?') if pull else '?'
+        return 'wait', f'the head moved: GraphQL gave {head[:7]}, REST gives {rest_head[:7]}', found
+    if any(state in FAILED for _, state, _ in found):
+        return 'failed', 'a check failed in the REST answer', found
+    pending = [name for name, state, _ in found if state not in PASSED]
+    if pending:
+        return 'wait', 'checks still run in the REST answer: ' + ', '.join(pending), found
+    if len(found) < most_seen:
+        return 'wait', f'REST gives {len(found)} checks, but {most_seen} were seen for {head[:7]}', found
+    running = [w['name'] for w in workflows if w['status'] != 'completed']
+    if running:
+        return 'wait', 'workflow runs are not completed: ' + ', '.join(running), found
+    return 'ok', '', found
+
+
+def show(found):
+    """The checks, one to a line, for the log."""
+    return '\n'.join(f'    {name}: {state}' for name, state, _ in found) or '    (no checks)'
 
 
 def failed_log(owner, repo, link, lines=25):
@@ -183,10 +260,41 @@ def failed_log(owner, repo, link, lines=25):
     return '\n'.join('      ' + re.sub(r'^\S+Z ', '', row)[:200] for row in picked)
 
 
-def merge_pr(owner, repo, number):
+def merge_pr(owner, repo, number, head):
     # Every phosphor-works repository allows rebase merges only: each commit lands on main as it is.
-    r = gh('pr', 'merge', str(number), '-R', f'{owner}/{repo}', '--rebase', '--delete-branch')
+    # --match-head-commit: GitHub refuses the merge when a push moved the head after the checks were read.
+    r = gh('pr', 'merge', str(number), '-R', f'{owner}/{repo}', '--rebase', '--delete-branch',
+           '--match-head-commit', head)
     return r.returncode == 0, (r.stderr or r.stdout).strip().splitlines()[:1]
+
+
+def git(cwd, *args):
+    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, timeout=60)
+
+
+def stale_copy(path, fetch=True):
+    """Why the copy of this tool at path is stale, or None. It is stale when its git checkout does not
+    contain the last commit on origin/main that changed it. A copy outside a git checkout, or in a
+    checkout with no origin/main, is not checked. When the fetch fails, the last fetched origin/main counts."""
+    here = os.path.dirname(os.path.realpath(path))
+    top = git(here, 'rev-parse', '--show-toplevel')
+    if top.returncode:
+        return None
+    top = top.stdout.strip()
+    rel = os.path.relpath(os.path.realpath(path), top)
+    if fetch:
+        try:
+            git(top, 'fetch', '--quiet', 'origin', 'main')
+        except subprocess.TimeoutExpired:
+            pass
+    last = git(top, 'log', '-1', '--format=%H', 'refs/remotes/origin/main', '--', rel)
+    if last.returncode or not last.stdout.strip():
+        return None
+    last = last.stdout.strip()
+    if git(top, 'merge-base', '--is-ancestor', last, 'HEAD').returncode == 0:
+        return None
+    return (f'{rel} in {top} is stale: it lacks {last[:7]}, the last change to it on origin/main. '
+            f'Update the checkout (on main: git -C {top} pull --ff-only), or run the tool from an up-to-date one.')
 
 
 def main():
@@ -209,9 +317,14 @@ def main():
     if args.in_order and args.keep_going:
         parser.error('--in-order stops at the first PR that does not merge: it cannot --keep-going')
 
+    stale = stale_copy(__file__)
+    if stale:
+        print(f'pr-wait: {stale}', file=sys.stderr, flush=True)
+        return STALE
+
     prs = [parse(p) for p in args.prs]
     names = {p: f'{p[1]}#{p[2]}' for p in prs}
-    result, seen_check, has_pr_ci = {}, {}, {}
+    result, seen_check, has_pr_ci, shown, most_seen = {}, {}, {}, {}, {}
     start = time.monotonic()
     while True:
         waiting = [p for p in prs if p not in result]
@@ -219,12 +332,20 @@ def main():
             waiting = waiting[:1]
         for p in waiting:
             pr, found = fetch(*p)
+            now = time.strftime('%H:%M:%S')
             if pr is None:
-                print(f'{time.strftime("%H:%M:%S")} {names[p]}: GitHub did not answer ({found}); trying again',
-                      flush=True)
+                print(f'{now} {names[p]}: GitHub did not answer ({found}); trying again', flush=True)
                 continue
+            head = pr.get('headRefOid') or ''
             if found:
                 seen_check[p] = True
+            seen = (p, head)
+            most_seen[seen] = max(most_seen.get(seen, 0), len(found), pr.get('check_count') or 0)
+            if shown.get(p) != (head, found):
+                shown[p] = (head, found)
+                print(f'{now} {names[p]}: {len(found)} checks of {head[:7]}', flush=True)
+                if found:
+                    print(show(found), flush=True)
             state = classify(pr, found, args.merge)
             if state is None and not found and not seen_check.get(p) and time.monotonic() - start > args.no_checks:
                 if p[:2] not in has_pr_ci:
@@ -233,17 +354,31 @@ def main():
                     state = 'no-checks'
             if state is None:
                 continue
+            if state == 'merged':
+                print(f'{now} {names[p]}: merged on GitHub, not by this run', flush=True)
             if args.merge and state == 'no-checks' and not pr['mine']:
                 state = 'not-mine'
             if args.merge and state in ('passed', 'no-checks'):
-                ok, why = merge_pr(*p)
-                if ok:
-                    state = 'merged'
+                verdict, why, rest = head_checks(*p, head, pr.get('checked'), most_seen[seen])
+                most_seen[seen] = max(most_seen[seen], len(rest))
+                if verdict == 'wait':
+                    print(f'{now} {names[p]}: not merged yet: {why}', flush=True)
+                    if rest:
+                        print(show(rest), flush=True)
+                    continue
+                if verdict == 'failed':
+                    state, found = 'failed', rest
                 else:
-                    print(f'{time.strftime("%H:%M:%S")} {names[p]}: merge refused: {" ".join(why)}', flush=True)
-                    state = 'unmergeable'
+                    print(f'{now} {names[p]}: merging {head[:7]} on these checks:', flush=True)
+                    print(show(rest), flush=True)
+                    ok, why = merge_pr(*p, head)
+                    if ok:
+                        state = 'merged'
+                    else:
+                        print(f'{now} {names[p]}: merge refused: {" ".join(why)}', flush=True)
+                        state = 'unmergeable'
             result[p] = state
-            print(f'{time.strftime("%H:%M:%S")} {names[p]}: {state}', flush=True)
+            print(f'{now} {names[p]}: {state}', flush=True)
             if state == 'failed':
                 for name, check_state, link in found:
                     if check_state in FAILED:

@@ -41,8 +41,20 @@ A PR is `REPO#N` (a phosphor-works repository), `OWNER/REPO#N` or a URL. Give a 
 | `not-mine` | 2 | Someone else opened the PR. Do not merge it. |
 | `closed`, `stopped` | 2 | `stopped` means that another PR ended badly first, or a PR before it in `--in-order` did not merge. |
 | `timeout` | 3 | The checks ran longer than `--timeout` (default 4 h). Look at the run before you wait again. |
+| (stale copy) | 4 | The checkout that holds the tool lacks the last change to `tools/pr-wait` on `origin/main`. Update that checkout (`git -C ../workspace pull --ff-only` on `main`, or `tools/setup`) and start the tool again. Never run an old copy. |
 
 The first PR that ends badly stops the wait for all of them. Add `--keep-going` to wait for every PR.
+
+## Before a merge
+
+With `--merge`, the tool reads the head commit again through the REST API just before it merges. It merges only
+when the REST head is the GraphQL head, every check run is completed and passed, every commit status passed, the
+count of checks is not smaller than the most it saw for that commit, and every workflow run of the commit is
+completed. Otherwise the PR waits for the next round, and the tool prints why. It merges with
+`--match-head-commit`, so a push after the check stops the merge.
+
+The log shows the checks and their states on each round where they changed, and the full list just before a
+merge. A PR that someone else merged shows `merged on GitHub, not by this run`.
 
 ## Change sets
 
