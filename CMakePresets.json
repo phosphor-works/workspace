@@ -93,7 +93,7 @@
         }
     ],
     "buildPresets": [
-        { "name": "base", "hidden": true, "jobs": 3 },
+        { "name": "base", "hidden": true, "jobs": 6 },
         { "name": "dev", "inherits": "base", "configurePreset": "dev" },
         { "name": "release", "inherits": "base", "configurePreset": "release" },
         { "name": "relwithdebinfo", "inherits": "base", "configurePreset": "relwithdebinfo" },
