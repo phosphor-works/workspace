@@ -44,6 +44,21 @@ jobs:
     timeout-minutes: 300
     container:
       image: archlinux:latest
+    # actions: write, to delete the older caches of main.
+    permissions:
+      actions: write
+      contents: read
+    env:
+      # The repository's Actions caches share 10 GB, and past that GitHub
+      # evicts the entries that were read least recently. So only a run of
+      # main itself saves a cache (the nightly, or a run by hand with no
+      # change set), and main keeps one entry of each cache. A pull request
+      # or a change set restores the entries of main.
+      SAVE_CACHES: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.change_set == '' }}
+      # Not CCACHE_*: ccache reads each CCACHE_ variable as a setting, and
+      # CCACHE_PREFIX is a command that it runs the compiler through.
+      COMPILER_CACHE_PREFIX: ccache-superbuild-relwithdebinfo-
+      COMPILER_CACHE_KEY: ccache-superbuild-relwithdebinfo-${{ github.run_id }}-${{ github.run_attempt }}
     defaults:
       run:
         shell: bash
@@ -144,8 +159,9 @@ jobs:
           done
 
       - name: Restore the dependency archives
+        id: cpm-restore
         if: steps.build.outputs.build == 'true'
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: workspace/.cache/cpm
           key: cpm-${{ hashFiles('*/cmake/*Dependencies.cmake') }}
@@ -172,8 +188,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .ccache
-          key: ccache-superbuild-relwithdebinfo-${{ github.run_id }}
-          restore-keys: ccache-superbuild-relwithdebinfo-
+          key: ${{ env.COMPILER_CACHE_KEY }}
+          restore-keys: ${{ env.COMPILER_CACHE_PREFIX }}
 
       # Optimized with debug info, as each app's own CI and the packages build.
       # mold links much faster than ld.bfd.
@@ -181,18 +197,71 @@ jobs:
         if: steps.build.outputs.build == 'true'
         run: cmake --preset relwithdebinfo -DCMAKE_LINKER_TYPE=MOLD
 
+      # After a configure that succeeded, which downloaded every archive.
+      # Then the archives of older pins go.
+      - name: Save the dependency archives
+        if: env.SAVE_CACHES == 'true' && steps.cpm-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: workspace/.cache/cpm
+          key: ${{ steps.cpm-restore.outputs.cache-primary-key }}
+
+      - name: Delete the dependency archives of older pins
+        if: env.SAVE_CACHES == 'true' && steps.cpm-restore.outputs.cache-hit != 'true'
+        uses: actions/github-script@v9
+        env:
+          PREFIX: cpm-
+          KEEP: ${{ steps.cpm-restore.outputs.cache-primary-key }}
+        with:
+          script: |
+            const entries = await github.paginate(github.rest.actions.getActionsCacheList, {
+              ...context.repo, ref: 'refs/heads/main', key: process.env.PREFIX, per_page: 100,
+            });
+            for (const entry of entries.filter((e) => e.key.startsWith(process.env.PREFIX) && e.key !== process.env.KEEP)) {
+              core.info(`Delete ${entry.key} (${Math.round(entry.size_in_bytes / 1e6)} MB)`);
+              try {
+                await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: entry.id });
+              } catch (error) {
+                // It is gone already.
+                if (error.status !== 404) throw error;
+              }
+            }
+
       # The presets build with 6 jobs, for the 12 GB memory cap of a desktop. The runner has 4 cores.
       - name: Build
         if: steps.build.outputs.build == 'true'
         run: cmake --build --preset relwithdebinfo -j "$(nproc)"
 
+      # Before the save, so that main never holds two compiler caches, not
+      # even for a moment. The concurrency group keeps two runs of main apart.
       # always(): a job that its time limit cancels saves what it compiled too.
+      - name: Delete the older compiler caches of main
+        if: always() && env.SAVE_CACHES == 'true' && steps.ccache-restore.outcome == 'success'
+        uses: actions/github-script@v9
+        env:
+          PREFIX: ${{ env.COMPILER_CACHE_PREFIX }}
+          KEEP: ${{ env.COMPILER_CACHE_KEY }}
+        with:
+          script: |
+            const entries = await github.paginate(github.rest.actions.getActionsCacheList, {
+              ...context.repo, ref: 'refs/heads/main', key: process.env.PREFIX, per_page: 100,
+            });
+            for (const entry of entries.filter((e) => e.key.startsWith(process.env.PREFIX) && e.key !== process.env.KEEP)) {
+              core.info(`Delete ${entry.key} (${Math.round(entry.size_in_bytes / 1e6)} MB)`);
+              try {
+                await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: entry.id });
+              } catch (error) {
+                // It is gone already.
+                if (error.status !== 404) throw error;
+              }
+            }
+
       - name: Save the compiler cache
-        if: always() && steps.ccache-restore.outcome == 'success'
+        if: always() && env.SAVE_CACHES == 'true' && steps.ccache-restore.outcome == 'success'
         uses: actions/cache/save@v5
         with:
           path: .ccache
-          key: ccache-superbuild-relwithdebinfo-${{ github.run_id }}
+          key: ${{ env.COMPILER_CACHE_KEY }}
 
       - name: Compiler cache statistics
         if: (always()) && steps.build.outputs.build == 'true'
