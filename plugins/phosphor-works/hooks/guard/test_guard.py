@@ -146,6 +146,18 @@ class SharedRules(Case):
         self.blocked('git add src/__pycache__/x.pyc', self.msg('local'))
         self.allowed('git add .claude/hooks/guard.py .claude/settings.json')
         self.allowed('git add data/build-inspector.luau')
+        self.blocked('git add build/foo', self.msg('local'))
+        self.blocked('git add build-relwithdebinfo/x', self.msg('local'))
+        self.blocked('git add build_asan/x.o', self.msg('local'))
+        self.blocked('git add build', self.msg('local'))
+        self.blocked('git add ../plasmazones/build/x.cpp', self.msg('local'))
+        self.blocked('git add /src/afterglow/build-asan/x.o', self.msg('local'))
+        self.blocked('git add .claude/worktrees/pr1/build/x.cpp', self.msg('local'))
+        self.blocked('git add ../.worktrees/set/afterglow/build/x.o', self.msg('local'))
+        # A skill called build is a source directory, not a build tree
+        self.allowed('git add plugins/phosphor-works/skills/build/SKILL.md')
+        self.allowed('git add plugins/afterglow/skills/build/SKILL.md plugins/plasmazones/skills/build')
+        self.allowed('git add skills/build/SKILL.md')
         self.allowed('git commit -m "fix: add -A handling"')
         self.allowed("git commit -F - <<'EOF'\ngit add -A\nEOF")
 
