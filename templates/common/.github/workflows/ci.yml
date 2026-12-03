@@ -26,6 +26,10 @@ concurrency:
 jobs:
   ci:
     name: CI
+    # The build jobs delete the older caches of main.
+    permissions:
+      actions: write
+      contents: read
     uses: phosphor-works/workspace/.github/workflows/cpp-ci.yml@@REF@
     with:
       pin-file: cmake/@PROJECT@Dependencies.cmake

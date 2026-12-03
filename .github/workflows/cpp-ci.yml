@@ -6,6 +6,10 @@
 #
 #   jobs:
 #     ci:
+#       # The build jobs delete the older caches of main.
+#       permissions:
+#         actions: write
+#         contents: read
 #       uses: phosphor-works/workspace/.github/workflows/cpp-ci.yml@v5
 #       with:
 #         pin-file: cmake/LambentDependencies.cmake
@@ -22,8 +26,7 @@
 #     arguments, for a build option that changes what is compiled. With
 #     `test-display`, the tests run under xvfb-run with Mesa's software
 #     renderer. Each test run gets a private XDG_RUNTIME_DIR. The jobs build
-#     with every core of the runner and link with mold, and they save the
-#     compiler cache also when the build or a test fails. With `ci-images`
+#     with every core of the runner and link with mold. With `ci-images`
 #     the jobs run in the suite's CI images from the packaging repository.
 #   * Lint: clang-format and qmlformat over every tracked C++ and QML file.
 #   * Nix, where the repository has a flake: `nix flake check` (the package
@@ -34,6 +37,14 @@
 #     libraries of an app, say), the job caches their closure with
 #     cache-nix-action. A push to main saves it, and every run restores it,
 #     so a run that changes only the repository's code builds only that.
+#
+# The caches. A repository's Actions caches share 10 GB, and past that GitHub
+# evicts the entries that were read least recently, which can be the Nix
+# dependencies or main's compiler cache. So only a push to main saves a cache,
+# and a pull request restores the entries of main. Main keeps one compiler
+# cache for each job: the job deletes the older ones before it saves its own.
+# Main keeps one archive cache, of the current pins. Such a job needs
+# `actions: write`, which the caller grants (see the example above).
 #
 # A pull request that changes only documentation (Markdown, docs/, the
 # license texts, REUSE.toml, the Claude Code settings) builds and tests
@@ -164,6 +175,10 @@ jobs:
     name: ${{ matrix.distro == 'arch' && 'Arch' || matrix.distro == 'arch-clang' && 'Arch (Clang)' || matrix.distro == 'arch-variant' && format('Arch ({0})', inputs.variant-name) || format('Fedora {0}', inputs.fedora-version) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.build-timeout }}
+    # actions: write, to delete the older caches of main.
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -177,6 +192,12 @@ jobs:
       PRESET: ${{ inputs.preset }}
       INSTALL: ${{ matrix.distro == 'fedora' && 'dnf install -y' || 'pacman -S --noconfirm --needed' }}
       PACKAGES: .github/ci/${{ matrix.distro == 'fedora' && 'fedora' || 'arch' }}-packages.txt
+      # Only a push to main saves a cache (see the top of this file).
+      SAVE_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # Not CCACHE_*: ccache reads each CCACHE_ variable as a setting, and
+      # CCACHE_PREFIX is a command that it runs the compiler through.
+      COMPILER_CACHE_PREFIX: ccache-${{ matrix.distro }}-${{ inputs.preset }}-main-
+      COMPILER_CACHE_KEY: ccache-${{ matrix.distro }}-${{ inputs.preset }}-main-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       # The images have no git, and actions/checkout needs it for a real clone.
       - name: Bootstrap git
@@ -216,18 +237,20 @@ jobs:
       - name: Show the Qt version
         run: qtpaths6 --qt-version || /usr/lib/qt6/bin/qtpaths --qt-version || true
 
+      # A pull request that changes a pin downloads the new archives.
       - name: Restore the dependency archives
-        uses: actions/cache@v5
+        id: cpm-restore
+        uses: actions/cache/restore@v5
         with:
           path: .cache/cpm
           key: cpm-${{ hashFiles(inputs.pin-file) }}
 
-      # Saved on every run under a new key, restored from the newest one, so a
-      # pull request starts from main's cache and only recompiles what it
-      # changed. Saved right after the build, also when the build or a later
-      # step fails: what compiled is still good, and a run that saved nothing
-      # made the next run start cold. Each project turns ccache on when it
-      # finds it.
+      # A push to main saves one compiler cache for each job under a new key,
+      # and every run restores the newest one of main. A pull request starts
+      # from main's cache and recompiles only what it changes. Saved right
+      # after the build, also when the build or a later step fails: what
+      # compiled is still good, and a run that saved nothing made the next
+      # run start cold. Each project turns ccache on when it finds it.
       - name: Set up the compiler cache
         run: |
           {
@@ -244,10 +267,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .ccache
-          key: ccache-${{ matrix.distro }}-${{ inputs.preset }}-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            ccache-${{ matrix.distro }}-${{ inputs.preset }}-${{ github.ref_name }}-
-            ccache-${{ matrix.distro }}-${{ inputs.preset }}-main-
+          key: ${{ env.COMPILER_CACHE_KEY }}
+          restore-keys: ${{ env.COMPILER_CACHE_PREFIX }}
 
       # Before the configure. The variant's arguments go through GITHUB_ENV, as
       # the Clang job's do.
@@ -262,6 +283,37 @@ jobs:
       # but in the Clang and variant jobs.
       - name: Configure
         run: cmake --preset "$PRESET" -DCMAKE_LINKER_TYPE=MOLD ${CONFIGURE_ARGS:-}
+
+      # After a configure that succeeded, which downloaded every archive. The
+      # other jobs of the run save the same key: the first one to save it
+      # wins, and the others warn that it exists. Then the archives of older
+      # pins go.
+      - name: Save the dependency archives
+        if: ${{ env.SAVE_CACHES == 'true' && steps.cpm-restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/cpm
+          key: ${{ steps.cpm-restore.outputs.cache-primary-key }}
+
+      - name: Delete the dependency archives of older pins
+        if: ${{ env.SAVE_CACHES == 'true' && steps.cpm-restore.outputs.cache-hit != 'true' }}
+        uses: actions/github-script@v9
+        env:
+          CPM_KEY: ${{ steps.cpm-restore.outputs.cache-primary-key }}
+        with:
+          script: |
+            const entries = await github.paginate(github.rest.actions.getActionsCacheList, {
+              ...context.repo, ref: 'refs/heads/main', key: 'cpm-', per_page: 100,
+            });
+            for (const entry of entries.filter((e) => e.key !== process.env.CPM_KEY)) {
+              core.info(`Delete ${entry.key} (${Math.round(entry.size_in_bytes / 1e6)} MB)`);
+              try {
+                await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: entry.id });
+              } catch (error) {
+                // Another job of this run deleted it first: it is gone, as asked.
+                if (error.status !== 404) throw error;
+              }
+            }
 
       # ccache replays the warnings of a cached compile, so a warning fails
       # every build until it is fixed, not only the first. -k 0 reports every
@@ -282,13 +334,35 @@ jobs:
             exit 1
           fi
 
+      # Before the save, so that main never holds two compiler caches of one
+      # job, not even for a moment. Runs on main do not overlap (the callers'
+      # concurrency group), so no other run saves between the two steps.
+      # always(): a job that its time limit cancels saves what it compiled too.
+      - name: Delete the older compiler caches of main
+        if: ${{ always() && env.SAVE_CACHES == 'true' && steps.ccache-restore.outcome == 'success' }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const prefix = process.env.COMPILER_CACHE_PREFIX;
+            const entries = await github.paginate(github.rest.actions.getActionsCacheList, {
+              ...context.repo, ref: 'refs/heads/main', key: prefix, per_page: 100,
+            });
+            for (const entry of entries.filter((e) => e.key.startsWith(prefix))) {
+              core.info(`Delete ${entry.key} (${Math.round(entry.size_in_bytes / 1e6)} MB)`);
+              try {
+                await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: entry.id });
+              } catch (error) {
+                // It is gone already.
+                if (error.status !== 404) throw error;
+              }
+            }
+
       - name: Save the compiler cache
-        # always(): a job that its time limit cancels saves what it compiled too.
-        if: ${{ always() && steps.ccache-restore.outcome == 'success' }}
+        if: ${{ always() && env.SAVE_CACHES == 'true' && steps.ccache-restore.outcome == 'success' }}
         uses: actions/cache/save@v5
         with:
           path: .ccache
-          key: ccache-${{ matrix.distro }}-${{ inputs.preset }}-${{ github.ref_name }}-${{ github.run_id }}
+          key: ${{ env.COMPILER_CACHE_KEY }}
 
       # The container has no session, so XDG_RUNTIME_DIR is unset, and Qt warns
       # about it the first time a test asks QStandardPaths. A test that fails on
