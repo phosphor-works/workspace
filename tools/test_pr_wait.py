@@ -1,14 +1,22 @@
 # SPDX-FileCopyrightText: 2026 Phosphor Works Team
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests of tools/pr-wait's parsing and its classification of a pull request.
+"""Tests of tools/pr-wait: its parsing, its classification of a pull request, the check of the head
+commit before a merge (with a fake gh), and the check for a stale copy (with temporary git repositories).
 
   python3 -I tools/test_pr_wait.py
 """
 
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
+import json
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 loader = importlib.machinery.SourceFileLoader('pr_wait', os.path.join(HERE, 'pr-wait'))
@@ -120,6 +128,164 @@ class Triggers(unittest.TestCase):
                      'on:\n  schedule:\n    - cron: "0 3 * * *"\n  workflow_dispatch:\n',
                      'on: push\njobs:\n  a:\n    if: github.event_name == \'pull_request\'\n'):
             self.assertFalse(pw.runs_on_pull_requests(text), text)
+
+
+HEAD = '2c09cab07468230a5fa7844c2df3e8fa1428dcce'
+
+
+class FakeGitHub:
+    """Answers the gh calls of pr-wait for one PR, o/r#1, whose head is HEAD. graphql holds the GraphQL
+    checks, rest_runs the REST check runs. Each check is (name, status, conclusion), in GraphQL case."""
+
+    def __init__(self, graphql, rest_runs=None, rest_head=HEAD, checked=HEAD, workflows=('completed',),
+                 statuses=(), total=None):
+        self.graphql, self.rest_head, self.checked, self.total = graphql, rest_head, checked, total
+        self.rest_runs = graphql if rest_runs is None else rest_runs
+        self.workflows, self.statuses = workflows, statuses
+        self.merges = []
+
+    def __call__(self, *args):
+        def ok(*values):
+            return subprocess.CompletedProcess(args, 0, '\n'.join(json.dumps(v) for v in values), '')
+        if args[:2] == ('api', 'graphql'):
+            nodes = [run(n, status=st, conclusion=c) for n, st, c in self.graphql]
+            commit = {'oid': self.checked, 'statusCheckRollup': {'contexts': {
+                'totalCount': len(nodes) if self.total is None else self.total, 'nodes': nodes}}}
+            return ok({'data': {'viewer': {'login': 'me'}, 'repository': {'pullRequest': {
+                'state': 'OPEN', 'isDraft': False, 'mergeable': 'MERGEABLE', 'url': '', 'headRefOid': HEAD,
+                'author': {'login': 'me'}, 'commits': {'nodes': [{'commit': commit}]}}}}})
+        if args[:2] == ('pr', 'merge'):
+            self.merges.append(args)
+            return ok()
+        path = next(a for a in args[1:] if a.startswith('repos/'))
+        if path == 'repos/o/r/pulls/1':
+            return ok({'sha': self.rest_head})
+        if path.startswith(f'repos/o/r/commits/{HEAD}/check-runs'):
+            return ok(*({'name': n, 'status': st.lower(), 'conclusion': c and c.lower(), 'details_url': ''}
+                        for n, st, c in self.rest_runs))
+        if path.startswith(f'repos/o/r/commits/{HEAD}/status'):
+            return ok(*({'context': n, 'state': st, 'target_url': ''} for n, st in self.statuses))
+        if path.startswith(f'repos/o/r/actions/runs?head_sha={HEAD}'):
+            return ok(*({'name': 'CI', 'status': st, 'html_url': ''} for st in self.workflows))
+        raise AssertionError(f'unexpected gh call: {args}')
+
+
+GREEN = [('CI / Changes', 'COMPLETED', 'SUCCESS'), ('CI / Arch', 'COMPLETED', 'SUCCESS'),
+         ('CI / Lint', 'COMPLETED', 'SUCCESS'), ('CI / Nix (x86_64-linux)', 'COMPLETED', 'SUCCESS')]
+
+
+class BeforeMerge(unittest.TestCase):
+    """--merge reads the head commit again through the REST API, and merges only on a full pass. Afterglow#202
+    merged while two Nix checks of its head still ran."""
+
+    def merge(self, fake):
+        out = io.StringIO()
+        argv = ['pr-wait', '--merge', '--interval', '0', '--timeout', '0', 'o/r#1']
+        with mock.patch.object(pw, 'gh', fake), mock.patch.object(pw, 'stale_copy', return_value=None), \
+                mock.patch.object(pw.time, 'sleep'), mock.patch.object(sys, 'argv', argv), \
+                contextlib.redirect_stdout(out):
+            code = pw.main()
+        return code, out.getvalue()
+
+    def assert_waits(self, fake, why):
+        code, out = self.merge(fake)
+        self.assertEqual(fake.merges, [], out)
+        self.assertEqual(code, pw.EXIT['timeout'], out)
+        self.assertIn(why, out)
+
+    def test_rest_shows_a_running_check(self):
+        running = GREEN + [('CI / Nix (aarch64-linux)', 'IN_PROGRESS', None)]
+        self.assert_waits(FakeGitHub(GREEN, rest_runs=running), 'checks still run in the REST answer')
+
+    def test_rest_shows_a_failed_check(self):
+        failed = GREEN + [('CI / Nix (aarch64-linux)', 'COMPLETED', 'FAILURE')]
+        fake = FakeGitHub(GREEN, rest_runs=failed)
+        code, out = self.merge(fake)
+        self.assertEqual((fake.merges, code), ([], pw.EXIT['failed']), out)
+
+    def test_head_mismatch(self):
+        self.assert_waits(FakeGitHub(GREEN, rest_head='f' * 40), 'the head moved')
+        self.assert_waits(FakeGitHub(GREEN, checked='e' * 40), 'not of the head')
+
+    def test_fewer_checks_than_seen(self):
+        # GraphQL counted six checks for the head. REST gives four.
+        self.assert_waits(FakeGitHub(GREEN, total=6), 'but 6 were seen')
+
+    def test_a_pending_commit_status(self):
+        self.assert_waits(FakeGitHub(GREEN, statuses=[('ci/x', 'pending')]), 'checks still run')
+
+    def test_workflow_run_not_completed(self):
+        self.assert_waits(FakeGitHub(GREEN, workflows=('completed', 'in_progress')), 'workflow runs are not completed')
+
+    def test_merges_the_checked_head(self):
+        fake = FakeGitHub(GREEN)
+        code, out = self.merge(fake)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(fake.merges), 1, out)
+        self.assertEqual(fake.merges[0][-2:], ('--match-head-commit', HEAD))
+        # The log shows what the merge was made on.
+        self.assertIn('merging 2c09cab on these checks:\n    CI / Changes: SUCCESS', out)
+
+
+class StaleCopy(unittest.TestCase):
+    """A stale main checkout ran an old pr-wait that lacked a fix, and Afterglow#202 merged untested."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t',
+                        GIT_COMMITTER_EMAIL='t@t', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        self.origin = os.path.join(self.tmp.name, 'origin')
+        self.clone = os.path.join(self.tmp.name, 'clone')
+        self.git(self.tmp.name, 'init', '-q', '-b', 'main', self.origin)
+        self.commit(self.origin, 'tools/pr-wait', 'one')
+        self.git(self.tmp.name, 'clone', '-q', self.origin, self.clone)
+        self.tool = os.path.join(self.clone, 'tools', 'pr-wait')
+
+    def git(self, cwd, *args):
+        subprocess.run(['git', '-C', cwd, *args], check=True, capture_output=True, env=self.env)
+
+    def commit(self, repo, path, text):
+        os.makedirs(os.path.dirname(os.path.join(repo, path)), exist_ok=True)
+        with open(os.path.join(repo, path), 'w') as f:
+            f.write(text)
+        self.git(repo, 'add', path)
+        self.git(repo, 'commit', '-q', '-m', path)
+
+    def stale(self):
+        with mock.patch.dict(os.environ, self.env):
+            return pw.stale_copy(self.tool)
+
+    def test_up_to_date(self):
+        self.assertIsNone(self.stale())
+
+    def test_another_file_changed(self):
+        self.commit(self.origin, 'README.md', 'text')
+        self.assertIsNone(self.stale())
+
+    def test_stale_after_a_fetch(self):
+        self.commit(self.origin, 'tools/pr-wait', 'two')
+        why = self.stale()
+        self.assertIsNotNone(why)
+        self.assertIn('is stale', why)
+
+    def test_a_branch_on_top_of_main_with_local_changes(self):
+        self.commit(self.origin, 'tools/pr-wait', 'two')
+        self.git(self.clone, 'pull', '-q', '--ff-only')
+        self.git(self.clone, 'switch', '-q', '-c', 'fix')
+        self.commit(self.clone, 'tools/pr-wait', 'three')
+        with open(self.tool, 'w') as f:
+            f.write('four')
+        self.assertIsNone(self.stale())
+
+    def test_outside_a_checkout(self):
+        self.assertIsNone(pw.stale_copy(os.path.join(self.tmp.name, 'pr-wait')))
+
+    def test_main_stops(self):
+        with mock.patch.object(pw, 'stale_copy', return_value='stale'), \
+                mock.patch.object(pw, 'fetch', side_effect=AssertionError('a stale copy asked GitHub')), \
+                mock.patch.object(sys, 'argv', ['pr-wait', 'o/r#1']), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pw.main(), pw.STALE)
 
 
 if __name__ == '__main__':
