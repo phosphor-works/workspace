@@ -42,7 +42,8 @@ Inside the memory cap of the conventions:
 
 ```sh
 cd <repo>
-systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 cmake --workflow --preset dev
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+    cmake --workflow --preset dev
 ```
 
 This builds phosphor-libs too, so the first build is long. Add `-DCPM_phosphor-libs_SOURCE=$PWD/../phosphor-libs` to

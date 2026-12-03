@@ -89,7 +89,7 @@ needs `PLASMAZONES_BUILD_TOOLS=ON`.
 
 ```bash
 python3 $PACKS/scripts/check.py
-cmake --build build -j3 --target phosphor-pack-validate plasmazones-shader-render
+cmake --build build -j8 --target phosphor-pack-validate plasmazones-shader-render
 PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 tools/validate-json-schemas.py $PACKS/packs/<family>/<id>/metadata.json
 build/bin/phosphor-pack-validate --<animation|overlay|surface|pointer> $PACKS/packs/<family>/<id>
 PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 tools/check-conventions.py --rules pack-data-prose,shared-param-text
@@ -98,7 +98,7 @@ PHOSPHOR_SHADER_PACKS_DIR=$PACKS python3 tools/check-conventions.py --rules pack
 - `$PACKS` must be an absolute path. The ctest gates (`shader_validate_*`) and the shader tests of PlasmaZones read
   the pinned packs, so they check a pack change only after the pin moves. To run them against `$PACKS` first,
   configure with `-DCPM_phosphor-shader-packs_SOURCE=$PACKS`, then run
-  `ctest --test-dir build -j3 --output-on-failure -R 'shader_validate|_shader_|_pack_|entry_scaffold|zone_uniform|pointer'`.
+  `ctest --test-dir build -j8 --output-on-failure -R 'shader_validate|_shader_|_pack_|entry_scaffold|zone_uniform|pointer'`.
 - The checker has no `--help` (usage, exit 2); exit 1 is errors. It compiles each stage for Qt-RHI and both KWin
   dialects (GLSL 140, GLES 300) and links fragment to vertex. Animation, surface and pointer need `glslang` or
   `glslangValidator` on PATH and fail without it. `--emit-preamble` writes a gitignored `p_generated.glsl`: delete it.

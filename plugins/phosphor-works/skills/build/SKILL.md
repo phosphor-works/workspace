@@ -24,8 +24,8 @@ Use a preset. A preset turns on `BUILD_TESTING` and picks the generator (Ninja) 
 
 | Repository | Configure presets | Build dir | Notes |
 | --- | --- | --- | --- |
-| Every C++ repository: PlasmaZones, Afterglow, Lambent, phosphor-libs, phosphor-engine-libs, phosphor-shell-libs, phosphor-components, phosphor-bots | `dev` (Debug), `release`, `relwithdebinfo`, `asan` (ASan and UBSan at `-O1`) | `build`, else `build-<preset>` | One shared file that `workspace/tools/sync` writes. Each preset has a build, test and workflow preset: `cmake --workflow --preset dev` configures, builds and tests. The test presets set `noTestsAction` to `error`. PlasmaZones also turns on `PLASMAZONES_BUILD_TOOLS`, Afterglow `AFTERGLOW_BUILD_TOOLS`. |
-| `workspace` superbuild | `dev` (Debug), `release`, `relwithdebinfo`, `asan`, and one app alone: `plasmazones`, `lambent`, `afterglow`, each with an `-asan` twin | `build`, else `build-<preset>` | Builds every library from its sibling checkout, and no tests. Builds run 3 jobs. |
+| Every C++ repository: PlasmaZones, Afterglow, Lambent, phosphor-libs, phosphor-engine-libs, phosphor-shell-libs, phosphor-components, phosphor-bots | `dev` (Debug), `release`, `relwithdebinfo`, `asan` (ASan and UBSan at `-O1`) | `build`, else `build-<preset>` | One shared file that `workspace/tools/sync` writes. Each preset has a build, test and workflow preset: `cmake --workflow --preset dev` configures, builds and tests. The build presets run 6 jobs and the test presets 3. The test presets set `noTestsAction` to `error`. PlasmaZones also turns on `PLASMAZONES_BUILD_TOOLS`, Afterglow `AFTERGLOW_BUILD_TOOLS`. |
+| `workspace` superbuild | `dev` (Debug), `release`, `relwithdebinfo`, `asan`, and one app alone: `plasmazones`, `lambent`, `afterglow`, each with an `-asan` twin | `build`, else `build-<preset>` | Builds every library from its sibling checkout, and no tests. Builds run 6 jobs. |
 
 Read the repository's `CMakePresets.json` when you need more: presets change, and this table can fall behind.
 
@@ -47,25 +47,34 @@ grep -E "^(BUILD_TESTING|CMAKE_BUILD_TYPE|CMAKE_UNITY_BUILD|ENABLE_PCH|CMAKE_GEN
 A dir configured by hand without `-DBUILD_TESTING=ON` is the one that runs nothing. Reconfigure it with the preset,
 or pass `-DBUILD_TESTING=ON`.
 
-## The memory cap and one build at a time
+## The build lock, the memory cap and the job count
 
-The machine has 16 GB. Without a cap, systemd-oomd stops the whole unit the session runs in, which can be the
-user's desktop session or the user's terminal with all its windows. Inside a scope, the kernel stops only the build
-at the cap.
+The machine has 30 GB and 32 CPUs. Without a cap, systemd-oomd stops the whole unit the session runs in, which can
+be the user's desktop session or the user's terminal with all its windows. Inside a scope, the kernel stops only the
+build at the cap. Several sessions can work at the same time, so a shared lock keeps their builds apart.
 
-- Run every build and every test run in the capped scope:
-  `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 <command>`.
-- Run one build or test run at a time, in the whole machine. Never start a second one beside it.
-- Use 3 jobs. Only the `workspace` presets set it. For any other preset, set `CMAKE_BUILD_PARALLEL_LEVEL=3` and
-  `CTEST_PARALLEL_LEVEL=3`, or pass `-j3`. A higher guess, or `$(nproc)`, has overloaded the machine before.
-  PlasmaZones' test presets ask for 6 jobs: pass `-j3` to `ctest`.
-- Count the jobs that a build starts beside the main one (an `ExternalProject` or a codec build) in the cap.
+- Take the shared lock for every build, test run and measurement:
+  `flock ~/.cache/phosphor-works-tmp/build.lock <command>`. `flock` waits until no other session holds the lock.
+  It makes the lock file, but not the directory: run `mkdir -p ~/.cache/phosphor-works-tmp` once.
+  Hold it only while the step runs, and release it before you read the results or edit code.
+- Hold the lock for the whole phase of a measurement (a benchmark, a profile, a timing comparison), so that no
+  build of another session runs beside it and changes the numbers.
+- Run every build and every test run in the capped scope, inside the lock:
+  `flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 <command>`.
+- Memory limits the job count, not the CPUs. Some test files need about 2.5 GB each to compile.
+  - Use `-j8` for a Debug build.
+  - Use `-j6` for a `relwithdebinfo` or `release` build, an `asan` build, or a whole Afterglow build with its tests.
+  - The build presets run 6 jobs, which is correct for every build. Pass `-j8` for a Debug build of a repository
+    other than Afterglow. Never pass `$(nproc)`, because 32 jobs fill the 12 GB cap.
+  - The test presets run 3 jobs, because the CI runs `ctest` with them on runners of 4 CPUs. Pass `-j8` to `ctest`
+    on this machine.
+- Count the jobs that a build starts beside the main one (an `ExternalProject` or a codec build) in the job count.
 
 ## Build
 
 ```bash
-systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
-    env CMAKE_BUILD_PARALLEL_LEVEL=3 cmake --build --preset dev 2>&1 | tee <scratchpad>/build.log | tail -5
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+    cmake --build --preset dev -j8 2>&1 | tee <scratchpad>/build.log | tail -5
 grep -c "warning:" <scratchpad>/build.log
 grep -c "error:" <scratchpad>/build.log
 ```
@@ -92,8 +101,8 @@ defect.
 ## Test
 
 ```bash
-systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
-    ctest --test-dir build --output-on-failure --no-tests=error -j3 2>&1 | tail -15
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+    ctest --test-dir build --output-on-failure --no-tests=error -j8 2>&1 | tail -15
 ```
 
 - `--no-tests=error` turns "No tests were found" into a failure. Always pass it, also with `-R PATTERN`: a pattern
@@ -134,7 +143,8 @@ After a change to library, engine or app sources, or to tests, build a non-unity
 
 ```bash
 cmake --preset <debug-preset> -B build-nounity -DCMAKE_UNITY_BUILD=OFF -DENABLE_PCH=OFF
-systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 cmake --build build-nounity -j3
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+    cmake --build build-nounity -j8
 ```
 
 `<debug-preset>` is `dev` in Lambent and the libraries, and `debug` in PlasmaZones. Afterglow's own tree does

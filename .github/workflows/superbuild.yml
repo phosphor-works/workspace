@@ -181,7 +181,7 @@ jobs:
         if: steps.build.outputs.build == 'true'
         run: cmake --preset relwithdebinfo -DCMAKE_LINKER_TYPE=MOLD
 
-      # The presets cap jobs at 3 for 16 GB machines. The runner has 4 cores.
+      # The presets build with 6 jobs, for the 12 GB memory cap of a desktop. The runner has 4 cores.
       - name: Build
         if: steps.build.outputs.build == 'true'
         run: cmake --build --preset relwithdebinfo -j "$(nproc)"
