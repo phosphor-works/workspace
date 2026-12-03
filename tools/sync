@@ -148,9 +148,13 @@ def presets(extra):
         'version': 6,
         'cmakeMinimumRequired': {'major': 3, 'minor': 25, 'patch': 0},
         'configurePresets': configs,
-        # 3 jobs, so a build stays inside the memory cap of the conventions.
-        # Without it Ninja runs a job for each CPU.
-        'buildPresets': [{'name': 'base', 'hidden': True, 'jobs': 3}]
+        # 6 compile jobs, the most that every build of every repository can
+        # run inside the 12 GB memory cap of the conventions (a relwithdebinfo
+        # build, a whole Afterglow build with its tests). A Debug build can
+        # pass -j8. Without a count, Ninja runs a job for each CPU. The CI
+        # builds pass -j "$(nproc)". The test presets keep 3 jobs, because
+        # the CI runs ctest with them on runners of 4 CPUs.
+        'buildPresets': [{'name': 'base', 'hidden': True, 'jobs': 6}]
                         + [{'name': n, 'inherits': 'base', 'configurePreset': n} for n in names],
         'testPresets': [{'name': 'base', 'hidden': True, 'output': {'outputOnFailure': True},
                          'execution': {'noTestsAction': 'error', 'jobs': 3}}]
