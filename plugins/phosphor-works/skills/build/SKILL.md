@@ -49,7 +49,7 @@ or pass `-DBUILD_TESTING=ON`.
 
 ## The build lock, the memory cap and the job count
 
-The machine has 30 GB and 32 CPUs. Without a cap, systemd-oomd stops the whole unit the session runs in, which can
+The machine has 64 GB and 32 CPUs. Without a cap, systemd-oomd stops the whole unit the session runs in, which can
 be the user's desktop session or the user's terminal with all its windows. Inside a scope, the kernel stops only the
 build at the cap. Several sessions can work at the same time, so a shared lock keeps their builds apart.
 
@@ -60,21 +60,21 @@ build at the cap. Several sessions can work at the same time, so a shared lock k
 - Hold the lock for the whole phase of a measurement (a benchmark, a profile, a timing comparison), so that no
   build of another session runs beside it and changes the numbers.
 - Run every build and every test run in the capped scope, inside the lock:
-  `flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 <command>`.
+  `flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 <command>`.
 - Memory limits the job count, not the CPUs. Some test files need about 2.5 GB each to compile.
-  - Use `-j8` for a Debug build.
-  - Use `-j6` for a `relwithdebinfo` or `release` build, an `asan` build, or a whole Afterglow build with its tests.
-  - The build presets run 6 jobs, which is correct for every build. Pass `-j8` for a Debug build of a repository
-    other than Afterglow. Never pass `$(nproc)`, because 32 jobs fill the 12 GB cap.
-  - The test presets run 3 jobs, because the CI runs `ctest` with them on runners of 4 CPUs. Pass `-j8` to `ctest`
+  - Use `-j16` for a Debug build.
+  - Use `-j12` for a `relwithdebinfo` or `release` build, an `asan` build, or a whole Afterglow build with its tests.
+  - The build presets run 6 jobs, because the CI builds with them. Pass `-j16` for a Debug build, and `-j12` for any
+    other build. Never pass `$(nproc)`, because 32 jobs fill the 24 GB cap.
+  - The test presets run 3 jobs, because the CI runs `ctest` with them on runners of 4 CPUs. Pass `-j16` to `ctest`
     on this machine.
 - Count the jobs that a build starts beside the main one (an `ExternalProject` or a codec build) in the job count.
 
 ## Build
 
 ```bash
-flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
-    cmake --build --preset dev -j8 2>&1 | tee <scratchpad>/build.log | tail -5
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 \
+    cmake --build --preset dev -j16 2>&1 | tee <scratchpad>/build.log | tail -5
 grep -c "warning:" <scratchpad>/build.log
 grep -c "error:" <scratchpad>/build.log
 ```
@@ -101,8 +101,8 @@ defect.
 ## Test
 
 ```bash
-flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
-    ctest --test-dir build --output-on-failure --no-tests=error -j8 2>&1 | tail -15
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 \
+    ctest --test-dir build --output-on-failure --no-tests=error -j16 2>&1 | tail -15
 ```
 
 - `--no-tests=error` turns "No tests were found" into a failure. Always pass it, also with `-R PATTERN`: a pattern
@@ -143,8 +143,8 @@ After a change to library, engine or app sources, or to tests, build a non-unity
 
 ```bash
 cmake --preset <debug-preset> -B build-nounity -DCMAKE_UNITY_BUILD=OFF -DENABLE_PCH=OFF
-flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
-    cmake --build build-nounity -j8
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 \
+    cmake --build build-nounity -j16
 ```
 
 `<debug-preset>` is `dev` in Lambent and the libraries, and `debug` in PlasmaZones. Afterglow's own tree does
