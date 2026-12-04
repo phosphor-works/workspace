@@ -27,3 +27,10 @@ phosphor-libs 0.2.0 exports its STATIC QML modules: `PhosphorAnimation::Phosphor
 `PhosphorAnimationQmlplugin` (the package config makes the Qt name an alias), and the same for `PhosphorIpc`,
 `PhosphorSurfaceQuick` and `PhosphorControl`. Link them by the same names as in the tree. Do not switch the Nix
 build to the SHARED variants.
+
+phosphor-shell-libs (after 0.1.0) does the same for its 14 STATIC QML modules, and each surface library
+(`PhosphorShellBar` and the others) has a package of its own. Lambent's Nix package builds it as a derivation of its own
+too (`packaging/nix/phosphor-shell-libs.nix`) and links it with `-DPHOSPHOR_SHELL_LIBS_INSTALLED=ON`, which finds
+`LAMBENT_SHELL_LIBS_PACKAGES`. The installed packages define only the namespaced module names. A bare
+`PhosphorShellBarQml` links in the tree but not in the Nix job: write `PhosphorShellBar::PhosphorShellBarQml`. Only the
+plugin keeps its bare Qt name.
