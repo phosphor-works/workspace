@@ -42,7 +42,7 @@ Inside the memory cap of the conventions:
 
 ```sh
 cd <repo>
-flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
+flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 \
     cmake --workflow --preset dev
 ```
 
