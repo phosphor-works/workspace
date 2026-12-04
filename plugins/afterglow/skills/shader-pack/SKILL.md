@@ -59,7 +59,8 @@ stages) and an optional `README.md`.
 
 The contract headers are in `data/shaders/shared/`. Each uniform block there has a C++ mirror in
 `libs/afterglow-render/include/AfterglowRender/ShaderProgram.h`, with `static_assert`s on its size and offsets
-(`TerminalUniforms` 5200 bytes, `TerminalSceneUniforms` 8192, `TerminalPaneUniforms` 2656).
+(`TerminalUniforms` 5216 bytes, `TerminalSceneUniforms` 8192, `TerminalPaneUniforms` 128). The pane cards are a storage
+buffer (`TerminalPaneCard`, 80 bytes each) with no fixed count.
 
 To change the contract:
 
