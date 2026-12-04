@@ -12,8 +12,9 @@ GitHub keeps 10 GB of Actions caches for each repository. Past that, it evicts t
 recently, with no error in any run: a job only finds no cache and starts cold. The shared CI once saved a compiler
 cache of up to 2 GB for each build job on every run, pull requests included, under a key that ends in the run id.
 Every C++ repository went past 10 GB, and the Nix dependency entries were evicted. The rule in `cpp-ci.yml` and `superbuild.yml`: only a run of main saves a cache, a pull request
-restores main's entries, and a job deletes the older entries of its own prefix on main before it saves. A new cache
-follows the same rule. Check a repository with `gh api repos/phosphor-works/REPO/actions/cache/usage` and
+restores main's entries, and a job deletes the older entries of its own prefix on main before it saves. The Nix job
+deletes the dependency entries of older pins after it saves the new one, because each pin move makes a new key of
+about 250 MB for each system. A new cache follows the same rule. Check a repository with `gh api repos/phosphor-works/REPO/actions/cache/usage` and
 `gh cache list -R phosphor-works/REPO`.
 
 Do not name a workflow variable `CCACHE_*`. ccache reads each such variable as a setting: `CCACHE_PREFIX` is a

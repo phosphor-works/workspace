@@ -43,7 +43,8 @@
 # dependencies or main's compiler cache. So only a push to main saves a cache,
 # and a pull request restores the entries of main. Main keeps one compiler
 # cache for each job: the job deletes the older ones before it saves its own.
-# Main keeps one archive cache, of the current pins. Such a job needs
+# Main keeps one archive cache and one Nix dependency cache for each system,
+# of the current pins. Such a job needs
 # `actions: write`, which the caller grants (see the example above).
 #
 # A pull request that changes only documentation (Markdown, docs/, the
@@ -463,6 +464,10 @@ jobs:
           - system: aarch64-linux
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # actions: write, to delete the dependencies of older pins.
+    permissions:
+      actions: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -545,7 +550,32 @@ jobs:
           echo "Store: $(du -sh /nix/store | cut -f1)"
 
       - name: Save the dependencies
+        id: deps-save
         if: always() && steps.deps-gc.outcome == 'success'
         uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569  # v7.0.2
         with:
           primary-key: ${{ steps.deps.outputs.key }}
+
+      # A pin or flake.lock that changes makes a new key, and no run reads the
+      # entry of the old one again. After the new entry is saved, the older
+      # entries of this system go, so that main keeps one.
+      - name: Delete the dependencies of older pins
+        if: always() && steps.deps-save.outcome == 'success'
+        uses: actions/github-script@v9
+        env:
+          PREFIX: nix-deps-${{ matrix.system }}-
+          KEEP: ${{ steps.deps.outputs.key }}
+        with:
+          script: |
+            const entries = await github.paginate(github.rest.actions.getActionsCacheList, {
+              ...context.repo, ref: 'refs/heads/main', key: process.env.PREFIX, per_page: 100,
+            });
+            for (const entry of entries.filter((e) => e.key.startsWith(process.env.PREFIX) && e.key !== process.env.KEEP)) {
+              core.info(`Delete ${entry.key} (${Math.round(entry.size_in_bytes / 1e6)} MB)`);
+              try {
+                await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: entry.id });
+              } catch (error) {
+                // It is gone already.
+                if (error.status !== 404) throw error;
+              }
+            }
