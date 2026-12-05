@@ -132,6 +132,7 @@ you need with the Read tool and look at them.
 | Audio-reactive | `--audio-mode silent\|sine\|noise\|sweep` (default `sine`) |
 | Pointer motion | `--pointer-heading DEG`, `--pointer-speed PX_PER_SEC`, `--pointer-still` |
 | Clicks | `--press-at S` (default 0.4, negative: none), `--release-at S` (negative: held), `--pointer-button 1\|2\|3` |
+| Click seeds | None: each click gets its own seed (`pointerPressSeed()`, `pointerReleaseSeed()`) from a fixed generator, so a render repeats exactly |
 | Cursor sprite | `--no-cursor-sprite` (the fallback the settings preview shows), `--cursor-size PX` |
 | Size, video | `--output-size WxH` (same aspect or it stretches); `--out x.webm` or `.mp4` encodes through ffmpeg |
 
