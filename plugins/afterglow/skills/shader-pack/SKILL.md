@@ -59,8 +59,14 @@ stages) and an optional `README.md`.
 
 The contract headers are in `data/shaders/shared/`. Each uniform block there has a C++ mirror in
 `libs/afterglow-render/include/AfterglowRender/ShaderProgram.h`, with `static_assert`s on its size and offsets
-(`TerminalUniforms` 5216 bytes, `TerminalSceneUniforms` 8192, `TerminalPaneUniforms` 128). The pane cards are a storage
-buffer (`TerminalPaneCard`, 80 bytes each) with no fixed count.
+(`TerminalUniforms` 5216 bytes, `TerminalSceneUniforms` 8192, `TerminalPaneUniforms` 144). The pane cards are a storage
+buffer (`TerminalPaneCard`, 96 bytes each) with no fixed count.
+
+Each event has a seed beside its age or progress: a random value in [0, 1) that the host draws one time for the event
+(`cursorSeed()`, `signalSeed()`, `panePulseSeed()`, `tabTransitionSeed()` and the others in `docs/SHADER-API.md`
+"Event seeds"). A new input for an event gets a seed beside it, by the same rule: a new seed when the event starts,
+the same seed while a motion that it continues still runs, and one seed in every pane and pass that sees it.
+`iLegSeed` (offset 664) stays 0 in Afterglow.
 
 To change the contract:
 
@@ -98,6 +104,7 @@ Then read the PNG with the Read tool and look at it. Useful options (`--help` li
 | Tab switch | `--tab-transition phosphor-tabs --transition-progress 0.4 --transition-direction -1` |
 | Pane effects | `--pane-effects phosphor-panes --open-progress 0.5 --open-edge 2`, `--close-progress`, `--context 1`, `--pulse 1:0.5` (4 to 255: a package's pulse) |
 | Overlay transition | `--overlay $'\e[42m picker \e[0m' --overlay-progress 0.5`, with `--overlay-transition overlay-fade` (the default, `""` for none) |
+| Event seeds | `--seed 0.37` sets the seed of every event (0 by default, so renders repeat) |
 | Audio | `--audio-bands 0.8,0.4,0.2` |
 | A package's packs | `--package examples/packages/scripted-overview --overview scripted-overview.wall` |
 | An example pack | `--shader-dir examples/shaders --pane-shader crt-curve` (the user's own packs then do not load) |
@@ -112,7 +119,8 @@ A window chain shades every pixel of the window, every frame, while it runs. Mea
 `--pixels 3840x2160`, before and after, and put both numbers in the commit message. Work per pixel that loops over
 all panes or cards is the usual cost. Find the few candidates first, then shade only those. Reading `iTime` makes the
 window render continuously. Event ages (`cursorAge()`, `focusAge()`, `signalAge()`, `uEventAges`, `uSignal`) keep it
-rendering for `settleSeconds` after each event, so read them only when the effect needs them.
+rendering for `settleSeconds` after each event, so read them only when the effect needs them. A seed alone asks for no
+frames.
 
 ## Done
 
