@@ -36,6 +36,10 @@ of order.
   repository records its releases in `CHANGELOG.md`: a pull request that changes what the library does adds a line
   under `Unreleased`. To release, move `Unreleased` to the new version, set `project()` to it, and tag that commit
   on `main`. The `packaging` repository packages each tag. The apps still pin a commit, normally a tagged one.
+- A library repository names no app: not in code, tests, CMake, documents or comments. What is specific to an app
+  is a parameter or a registration that the app supplies. `tools/check-app-names.py`, which `workspace/tools/sync`
+  writes, fails the CI of each library repository on an app name. The release history of `CHANGELOG.md` is the only
+  exception.
 - When the superbuild or the shared tooling finds a problem in one repository, fix it in that repository. Do not add
   a workaround to `workspace`.
 - The Claude skills, agents and guard come from the plugins in `workspace/plugins/`. Change them in the `workspace`

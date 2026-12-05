@@ -31,5 +31,5 @@
 
 ## Other repositories
 
-- An app that uses a library here pins one commit of this repository and adds it with CPM, as PlasmaZones does with
-  phosphor-engine-libs. After a change here merges, move that app's pin.
+- An app that uses a library here pins one commit of this repository and adds it with CPM. After a change here
+  merges, move that app's pin.

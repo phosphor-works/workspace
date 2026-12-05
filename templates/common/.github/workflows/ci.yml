@@ -34,3 +34,4 @@ jobs:
     with:
       pin-file: cmake/@PROJECT@Dependencies.cmake
       nix: false
+@EXTRA_JOBS@
