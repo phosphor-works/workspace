@@ -120,13 +120,20 @@ Rules:
 
 Useful helpers: `legProgress()`, `legTranslation(from,to)`, `legTravelShare`, `legDirection`,
 `premultiply(c)`, `surfacePadRel()`, `PZ_FINALIZE_COLOR` (applied by the scaffold, do not call).
-Uniforms: `iFrame`, `iTimeDelta`, `iDate`, `iIsReversed`, `iResolution`, `iMouse`, `iAnchorSize`,
+Uniforms: `iFrame`, `iTimeDelta`, `iDate`, `iIsReversed`, `iLegSeed`, `iResolution`, `iMouse`, `iAnchorSize`,
 `iAnchorPosInFbo`, `iAnchorRectInTexture`, `iSurfaceScreenPos` (.xy origin, .zw screen size),
 `iTextureResolution[4]`, `iFromRect`/`iToRect` (geometry), `iSwitchDelta` (desktop),
 `iStripAxis`, `iStripMotion`, `iStripRect` (strip; displace through `stripAxisOffset()`, a
 hardcoded `vec2(amount, 0)` smears sideways on a vertical strip), `iHasOldWindow`/`iOldWindowOpacity`
 (tab), `iMoveMesh[16]`/`iMoveOffset`/`iMoveVelocity`/`iMoveTrail[16]` (move), `iIconRect`
 (minimize target).
+
+`iLegSeed` is a random value in [0, 1) that is new on each leg and the same for the whole leg. A leg
+that continues the visible motion of the leg before it (a retarget, a resumed peek) keeps the old
+value. Scale it before you add it to a sine-free hash, for example
+`hash12(cell + iLegSeed * 1000.0)`, for a new pattern on each play. Do not add it to `niriHash` or
+`surfaceSeed()`: they call `sin`, which loses precision with a large argument. `surfaceSeed()` is
+the same on each leg at one screen position.
 
 ## Shared includes and licence
 
