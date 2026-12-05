@@ -31,7 +31,9 @@ sync/repos.json says what goes where:
   repository at a commit, in cmake/*Dependencies.cmake) that pins a third
   repository too must pin the same commit of that one: the first pin wins in
   the build, and the library was tested with its own. --check reads the
-  library's pins at the pinned commit from its sibling checkout.
+  library's pins at the pinned commit from its sibling checkout. A pin that
+  the library lists in a *_TEST_DEPS set is for its own tests or checks
+  only, never reaches the consumer's build, and is not compared.
 - Recipes: each archive that a recipe of a repository names (flake.nix, the
   Nix, Arch, RPM, Debian and OBS recipes) must be one that a pin names: a pin
   of the repository, or of a phosphor-works repository that it pins, at the
@@ -259,6 +261,14 @@ def pins_of(text):
     return dict(PIN.findall(text))
 
 
+TEST_DEPS = re.compile(r'set\(\w+_TEST_DEPS([^)]*)\)')
+
+
+def test_deps_of(text):
+    """The repositories that a *Dependencies.cmake text pins for its own tests or checks only (*_TEST_DEPS)."""
+    return {name for names in TEST_DEPS.findall(text) for name in names.split()}
+
+
 ARCHIVE_PIN = re.compile(r'set\(\w+_DEP_([\w.-]+)_(VERSION|FILE|SHA256) "([^"]+)"\)')
 RECIPE = re.compile(r'(^|/)(flake\.nix|nix/[^/]+\.nix|PKGBUILD[^/]*|[^/]+\.spec|debian/[^/]+|obs/[^/]+)$')
 ARCHIVE = re.compile(r'[A-Za-z][\w.+-]*?-(?:[0-9a-f]{40}|v?\d[\w.]*?)\.tar\.gz')
@@ -380,7 +390,11 @@ def pin_problems(repo, root):
             continue
         shown = subprocess.run(['git', '-C', str(lib_root), 'show', f'{commit}:{names[0]}'], capture_output=True,
                                text=True)
+        # A pin that only the library's own tests or checks read never reaches the consumer's build.
+        checks_only = test_deps_of(shown.stdout)
         for dep, theirs in pins_of(shown.stdout).items():
+            if dep in checks_only:
+                continue
             mine = own.get(dep)
             if mine and mine != theirs:
                 problems.append(f'pins {dep} at {mine[:8]}, but the {lib} it pins ({commit[:8]}) pins {theirs[:8]}')
