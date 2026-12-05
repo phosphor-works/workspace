@@ -10,6 +10,11 @@
       "path": ".editorconfig",
       "source": "sync/editorconfig",
       "repos": "all"
+    },
+    {
+      "path": "tools/check-app-names.py",
+      "source": "sync/check-app-names.py",
+      "repos": ["phosphor-libs", "phosphor-engine-libs", "phosphor-shell-libs", "phosphor-components"]
     }
   ],
   "presets": {

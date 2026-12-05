@@ -88,6 +88,23 @@ def render(text, tokens):
     return re.sub(r'@(\w+)@', lambda m: tokens.get(m.group(1), m.group(0)), text)
 
 
+# The jobs that only a library repository runs, after the shared CI: the check
+# that no tracked file names an app (tools/check-app-names.py, which tools/sync
+# writes).
+LIBRARY_JOBS = """
+  app-names:
+    name: App names
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that no tracked file names an app
+        run: |
+          python3 tools/check-app-names.py --selftest
+          python3 tools/check-app-names.py
+"""
+
+
 def copy_tree(source, dest, tokens, written):
     for path in sorted(source.rglob('*')):
         if path.is_dir():
@@ -128,6 +145,11 @@ def register(name, kind):
     clang = text.index('"path": ".clang-format"')
     close = text.index(']', clang)
     text = text[:close] + f',\n                "{name}"' + text[close:]
+    if kind == 'library':
+        # The check that no file of a library names an app.
+        names = text.index('"path": "tools/check-app-names.py"')
+        close = text.index(']', names)
+        text = text[:close] + f', "{name}"' + text[close:]
     presets = text.index('"presets": {')
     close = text.index('\n  }', presets)
     text = text[:close] + f',\n    "{name}": {{}}' + text[close:]
@@ -186,6 +208,7 @@ def main():
         tokens['FORMAT_GLOBS'] = ('        ${CMAKE_CURRENT_SOURCE_DIR}/libs/*.cpp\n'
                                   '        ${CMAKE_CURRENT_SOURCE_DIR}/libs/*.h')
         tokens['SUBDIRS'] = f'add_subdirectory(libs/{args.lib})'
+        tokens['EXTRA_JOBS'] = LIBRARY_JOBS
         copy_tree(TEMPLATES / 'common', dest, tokens, written)
         copy_tree(TEMPLATES / 'library', dest, tokens, written)
         licenses = ['LGPL-2.1-or-later', 'CC0-1.0']
@@ -199,6 +222,7 @@ def main():
                                   '        ${CMAKE_CURRENT_SOURCE_DIR}/libs/*.h\n'
                                   f'        ${{CMAKE_CURRENT_SOURCE_DIR}}/{app}/*.cpp\n'
                                   f'        ${{CMAKE_CURRENT_SOURCE_DIR}}/{app}/*.h')
+        tokens['EXTRA_JOBS'] = ''
         tokens['SUBDIRS'] = (f'# The application\'s own libraries, then the application.\n'
                              f'add_subdirectory(libs/{core})\nadd_subdirectory({app})')
         copy_tree(TEMPLATES / 'common', dest, tokens, written)
