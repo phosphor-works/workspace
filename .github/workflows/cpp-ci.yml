@@ -501,6 +501,17 @@ jobs:
           hash=$(basename "$path" | cut -d- -f1)
           echo "key=nix-deps-$SYSTEM-$hash" >> "$GITHUB_OUTPUT"
 
+      # cache-nix-action runs `PRAGMA wal_checkpoint(TRUNCATE)` on the store
+      # database, and then replaces the file. The steps above used the
+      # daemon, and a daemon worker can still hold the database: the
+      # checkpoint then fails with "database is locked", and a worker that
+      # stays keeps the old file open. So no Nix process runs during the
+      # restore. The socket stops first, so that no connection starts the
+      # service again, and only the socket starts after the restore.
+      - name: Stop the Nix daemon before the restore
+        if: steps.deps.outputs.key != ''
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
+
       # A pull request reads the entries of main. Only the exact key: an entry
       # of other pins holds other dependencies, which this run builds anyway.
       - name: Restore the dependencies
@@ -509,6 +520,10 @@ jobs:
         uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569  # v7.0.2
         with:
           primary-key: ${{ steps.deps.outputs.key }}
+
+      - name: Start the Nix daemon
+        if: steps.deps.outputs.key != ''
+        run: sudo systemctl start nix-daemon.socket
 
       # --fallback: build from source if a binary substitute fails, so a
       # transient cache.nixos.org fault does not turn a good build red.
@@ -548,6 +563,13 @@ jobs:
           echo "Closure of the dependencies:"
           nix path-info --recursive --closure-size --human-readable "$RUNNER_TEMP/nix-dependencies" | sort -k2 -h | tail -15
           echo "Store: $(du -sh /nix/store | cut -f1)"
+
+      # The save also checkpoints the store database (see "Stop the Nix daemon
+      # before the restore"), and the steps above used the daemon. No later
+      # step uses Nix, so the daemon stays stopped.
+      - name: Stop the Nix daemon before the save
+        if: always() && steps.deps-gc.outcome == 'success'
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
 
       - name: Save the dependencies
         id: deps-save
