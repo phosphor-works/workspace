@@ -95,6 +95,12 @@ include(KDEInstallDirs)
 # CMakeLists.txt yet (an empty repo) is skipped.
 set(WORKSPACE_APPS PlasmaZones Lambent Afterglow Facet Phosphor)
 set(WORKSPACE_BUILT_APPS "")
+# The first app adds phosphor-libs, before Afterglow can ask for the package
+# installer that only Afterglow links. It needs libarchive.
+option(WORKSPACE_BUILD_Afterglow "Build Afterglow in the workspace" ON)
+if(WORKSPACE_BUILD_Afterglow)
+    set(PHOSPHOR_LIBS_PACKAGES ON)
+endif()
 foreach(app IN LISTS WORKSPACE_APPS)
     option(WORKSPACE_BUILD_${app} "Build ${app} in the workspace" ON)
     workspace_repo_dir(app_dir ${app})
