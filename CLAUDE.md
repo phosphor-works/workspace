@@ -88,3 +88,4 @@ sections (`tools/sync` writes the block), and add a `repos/<repo>.py` to the gua
 ## Other repositories
 
 - An app joins the superbuild when its repo has a `CMakeLists.txt`. Add its single-app presets when it does.
+
