@@ -51,3 +51,19 @@ path = "templates/library/README.md"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Phosphor Works Team"
 SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+# The package template. tools/new-package replaces @author@ and @license@
+# with the holder and the license of the new package. The boilerplate is
+# dedicated to the public domain, so that each author can take it under their
+# own license.
+[[annotations]]
+path = [
+    "templates/afterglow-package/package.json.in",
+    "templates/afterglow-package/init.luau.in",
+    "templates/afterglow-package/README.md.in",
+    "templates/afterglow-package/REUSE.toml.in",
+    "templates/afterglow-package/.github/workflows/check.yml.in",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Phosphor Works Team"
+SPDX-License-Identifier = "CC0-1.0"

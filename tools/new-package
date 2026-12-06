@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Phosphor Works Team
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Create an Afterglow package from templates/afterglow-package.
+
+  tools/new-package DIR --id ID --name NAME --description TEXT --author HOLDER --license SPDX [--library]
+
+It writes a package that `afterglow pkg add` installs from its Git repository:
+package.json, the entry module init.luau, a README with the release steps, and
+a check of the repository (.github/check-package.py and its workflow) that
+fails on what the installer refuses. --library makes a library package, which
+other packages load with require("@ID"). DIR must not exist. The package is
+the author's work: --author and --license go into its SPDX lines and its
+REUSE.toml. The check is CC0-1.0, and LICENSES/ gets the text of CC0-1.0.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+TEMPLATE = HERE / 'templates' / 'afterglow-package'
+CC0 = HERE / 'LICENSES' / 'CC0-1.0.txt'
+ID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_-]{0,63}')
+LICENSE = re.compile(r'[A-Za-z0-9.+-]+(?: (?:AND|OR|WITH) [A-Za-z0-9.+-]+)*')
+TOKEN = re.compile(r'@([a-z]+)@')
+# The tokens of these files get the escapes of a JSON or TOML string.
+ESCAPED = {'package.json.in', 'REUSE.toml.in'}
+
+PACKAGE_BODY = '''return {
+    on_load = function(ev)
+        afterglow.log("{id} " .. ev.package.version .. " loaded")
+    end,
+}'''
+LIBRARY_BODY = '''-- A library runs in the sandbox of the package that requires it, with the
+-- permissions of that package.
+local M = {}
+
+function M.greet(name)
+    return "Hello, " .. name
+end
+
+return M'''
+PACKAGE_USE = '''Install the package in Afterglow from its Git repository. `afterglow pkg add` installs it and turns it on:
+
+```sh
+afterglow pkg add gh:OWNER/{id}
+```
+
+Replace `OWNER` with the GitHub account or organization that holds the repository.'''
+LIBRARY_USE = '''A library does not load on its own. A package names it in the `dependencies` of its `package.json`:
+
+```json
+"dependencies": {{"{id}": {{"source": "gh:OWNER/{id}", "version": "^0.1"}}}}
+```
+
+Replace `OWNER` with the GitHub account or organization that holds the repository. The package loads the library
+with `require("@{id}")`, and `afterglow pkg add` installs the library with the package.'''
+
+
+def utf16(value):
+    return len(value.encode('utf-16-le', 'surrogatepass')) // 2
+
+
+def unprintable(c):
+    """As unprintable() of Afterglow's ScriptNames.h."""
+    u = ord(c)
+    return (u < 0x20 or 0x7f <= u < 0xa0 or u in (0x061c, 0x200e, 0x200f, 0x2028, 0x2029)
+            or 0x202a <= u <= 0x202e or 0x2066 <= u <= 0x2069)
+
+
+def text(value, limit, what):
+    if not value.strip() or utf16(value) > limit or any(unprintable(c) for c in value):
+        sys.exit(f'new-package: {what} must be text of 1 to {limit} UTF-16 units, with no control characters, '
+                 'line or paragraph separators or bidirectional controls')
+    return value
+
+
+def markdown_text(value, limit, what):
+    # The README shows it as a heading or a paragraph, where these characters start other Markdown.
+    if text(value, limit, what).lstrip().startswith(('#', '<', '`')):
+        sys.exit(f'new-package: {what} must not start with #, < or `')
+    return value
+
+
+def substitute(content, tokens, escape):
+    """Replaces each @token@ in one pass, so that a value that holds @token@ stays as it is."""
+    def value(match):
+        if match.group(1) not in tokens:
+            return match.group(0)
+        found = tokens[match.group(1)]
+        return json.dumps(found, ensure_ascii=False)[1:-1] if escape else found
+    return TOKEN.sub(value, content)
+
+
+def generate(target, tokens):
+    for source in sorted(TEMPLATE.rglob('*')):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(TEMPLATE)
+        destination = target / relative.parent / relative.name.removesuffix('.in')
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if source.suffix != '.in':
+            shutil.copyfile(source, destination)
+            continue
+        content = substitute(source.read_text(encoding='utf-8'), tokens, relative.name in ESCAPED)
+        destination.write_text(content, encoding='utf-8')
+    (target / 'LICENSES').mkdir()
+    shutil.copyfile(CC0, target / 'LICENSES' / 'CC0-1.0.txt')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('--id', required=True)
+    parser.add_argument('--name', required=True)
+    parser.add_argument('--description', required=True)
+    parser.add_argument('--author', required=True)
+    parser.add_argument('--license', required=True)
+    parser.add_argument('--library', action='store_true')
+    args = parser.parse_args()
+    if not ID.fullmatch(args.id):
+        sys.exit('new-package: an ID is 1 to 64 letters, digits, _ and -, and must not start with -')
+    if not LICENSE.fullmatch(args.license):
+        sys.exit('new-package: --license takes an SPDX license expression, such as MIT')
+    author = text(args.author, 128, '--author')
+    # The README carries the author in an HTML comment.
+    if '-->' in author:
+        sys.exit('new-package: --author must not contain -->')
+    target = args.directory
+    if target.exists() or target.is_symlink():
+        sys.exit(f'new-package: {target} exists')
+    tokens = {
+        'id': args.id,
+        'name': markdown_text(args.name, 64, '--name'),
+        'description': markdown_text(args.description, 512, '--description'),
+        'author': author,
+        'license': args.license,
+        'year': str(datetime.date.today().year),
+        'kind': 'library' if args.library else 'package',
+        'body': LIBRARY_BODY if args.library else PACKAGE_BODY.replace('{id}', args.id),
+        'use': (LIBRARY_USE if args.library else PACKAGE_USE).format(id=args.id),
+    }
+    # Generate next to DIR and rename at the end, so that a failure leaves no DIR.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f'.{target.name}.', dir=target.parent))
+    try:
+        generate(staging, tokens)
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(staging, 0o777 & ~umask)
+        os.rename(staging, target)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    print(target)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
