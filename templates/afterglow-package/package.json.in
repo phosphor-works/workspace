@@ -1,0 +1,10 @@
+{
+  "id": "@id@",
+  "name": "@name@",
+  "description": "@description@",
+  "version": "0.1.0",
+  "api_version": 1,
+  "kind": "@kind@",
+  "entry": "main",
+  "modules": {"main": "init.luau"}
+}

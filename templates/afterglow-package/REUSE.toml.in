@@ -1,0 +1,7 @@
+version = 1
+
+# JSON has no comment syntax.
+[[annotations]]
+path = "package.json"
+SPDX-FileCopyrightText = "@year@ @author@"
+SPDX-License-Identifier = "@license@"

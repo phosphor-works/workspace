@@ -1,20 +1,21 @@
 # SPDX-FileCopyrightText: 2026 Phosphor Works Team
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks the repository templates: tools/new-repo generates a library
-# repository and an app, and each must be what a new repository needs from
-# its first commit. No token left, the shared files and the CLAUDE.md block
-# that tools/sync checks, clang-format and qmlformat, the app's .desktop file
-# and AppStream metadata, and a build with no warnings whose tests pass.
+# Checks the templates. tools/new-package generates an Afterglow package,
+# which must pass its own check. tools/new-repo generates a library repository
+# and an app. Each must be what a new repository needs from its first commit.
+# The checks are: no token left, the shared files and the CLAUDE.md block that
+# tools/sync checks, clang-format and qmlformat, the .desktop file and the
+# AppStream metadata of the app, and a build with no warnings whose tests pass.
 
 name: Templates
 
 on:
   pull_request:
-    paths: ["templates/**", "tools/new-repo", "tools/sync", "sync/**", ".github/workflows/templates.yml"]
+    paths: ["templates/**", "tools/new-repo", "tools/new-package", "tools/test_new_package.py", "tools/sync", "sync/**", ".github/workflows/templates.yml"]
   push:
     branches: [main]
-    paths: ["templates/**", "tools/new-repo", "tools/sync", "sync/**", ".github/workflows/templates.yml"]
+    paths: ["templates/**", "tools/new-repo", "tools/new-package", "tools/test_new_package.py", "tools/sync", "sync/**", ".github/workflows/templates.yml"]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +40,14 @@ jobs:
         with:
           path: workspace
 
+      - name: Generate an Afterglow package and check it
+        run: |
+          set -euo pipefail
+          python3 -I workspace/tools/test_new_package.py
+          python3 -I workspace/tools/new-package sample-package --id sample --name Sample \
+            --description "Checks the package template." --author "Phosphor Works Team" --license MIT
+          python3 -I sample-package/.github/check-package.py --tag v0.1.0 sample-package
+
       - name: Generate a library repository and an app
         run: |
           set -euo pipefail
@@ -55,7 +64,7 @@ jobs:
       - name: No token left
         run: |
           set -euo pipefail
-          if grep -rnoE '@[A-Za-z_]+@' phosphor-sample-libs Sample --exclude-dir=.git | grep -vE 'PACKAGE_INIT|_QT_MIN@'; then
+          if grep -rnoE '@[A-Za-z_]+@' phosphor-sample-libs Sample sample-package --exclude-dir=.git | grep -vE 'PACKAGE_INIT|_QT_MIN@'; then
             echo "::error::a template token was not filled in"
             exit 1
           fi

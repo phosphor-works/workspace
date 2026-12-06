@@ -1,0 +1,8 @@
+-- SPDX-FileCopyrightText: @year@ @author@
+-- SPDX-License-Identifier: @license@
+
+-- The entry module of @id@. These pages of Afterglow tell the manifest
+-- fields and the API:
+-- https://github.com/phosphor-works/Afterglow/blob/main/docs/PACKAGES.md
+-- https://github.com/phosphor-works/Afterglow/blob/main/docs/SCRIPTING.md
+@body@

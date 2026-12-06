@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: @year@ @author@
+# SPDX-License-Identifier: @license@
+#
+# Checks the package as afterglow pkg add does, on each push, each tag and
+# each pull request.
+
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the package
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python3 -I .github/check-package.py --tag "$TAG"
