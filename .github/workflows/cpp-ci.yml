@@ -468,6 +468,17 @@ jobs:
     permissions:
       actions: write
       contents: read
+    env:
+      # Stops the Nix daemon and waits until no daemon process runs (see
+      # "Stop the Nix daemon before the restore").
+      STOP_NIX_DAEMON: |
+        sudo systemctl stop nix-daemon.socket nix-daemon.service
+        for _ in $(seq 120); do
+          pgrep -a -x nix-daemon || exit 0
+          sleep 0.5
+        done
+        echo "::error::a nix-daemon process still runs 60 s after the stop"
+        exit 1
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -508,9 +519,13 @@ jobs:
       # stays keeps the old file open. So no Nix process runs during the
       # restore. The socket stops first, so that no connection starts the
       # service again, and only the socket starts after the restore.
+      # nix-daemon.service has KillMode=process: its stop ends the main
+      # daemon only, and the worker of each client connection runs until it
+      # is done. So the step also waits until no nix-daemon process runs.
       - name: Stop the Nix daemon before the restore
         if: steps.deps.outputs.key != ''
-        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
+        shell: bash
+        run: bash -euo pipefail -c "$STOP_NIX_DAEMON"
 
       # A pull request reads the entries of main. Only the exact key: an entry
       # of other pins holds other dependencies, which this run builds anyway.
@@ -569,7 +584,8 @@ jobs:
       # step uses Nix, so the daemon stays stopped.
       - name: Stop the Nix daemon before the save
         if: always() && steps.deps-gc.outcome == 'success'
-        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
+        shell: bash
+        run: bash -euo pipefail -c "$STOP_NIX_DAEMON"
 
       - name: Save the dependencies
         id: deps-save
