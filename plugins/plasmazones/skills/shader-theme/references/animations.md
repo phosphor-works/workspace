@@ -119,7 +119,7 @@ Rules:
   Test asymmetric insets and both layered/unlayered sampling; a centered fixture hides this bug.
 
 Useful helpers: `legProgress()`, `legTranslation(from,to)`, `legTravelShare`, `legDirection`,
-`premultiply(c)`, `surfacePadRel()`, `PZ_FINALIZE_COLOR` (applied by the scaffold, do not call).
+`premultiply(c)`, `surfacePadRel()`, `PHOSPHOR_FINALIZE_COLOR` (applied by the scaffold, do not call).
 Uniforms: `iFrame`, `iTimeDelta`, `iDate`, `iIsReversed`, `iLegSeed`, `iResolution`, `iMouse`, `iAnchorSize`,
 `iAnchorPosInFbo`, `iAnchorRectInTexture`, `iSurfaceScreenPos` (.xy origin, .zw screen size),
 `iTextureResolution[4]`, `iFromRect`/`iToRect` (geometry), `iSwitchDelta` (desktop),
@@ -145,7 +145,7 @@ the same on each leg at one screen position.
 | `anchor_remap.glsl` | LGPL | `anchorRemap(uv)` surface-UV to card-UV |
 | `desktop_transition.glsl` | LGPL | `uFromDesktop`/`uToDesktop`, `switchDirection`, `getFromColor`, `getToColor`, `crossFade` |
 | `old_content.glsl` | LGPL | `uOldWindow`, `oldColor`, `oldCrossFade` (tab class) |
-| `strip_transition.glsl` | LGPL | `uStrip`, `uBelow`, `iStripMotion`, `iStripRect`, `iStripAxis`, `getStripColor`, `stripAxisOffset`, `stripMask`, `stripEdgeFade`, `stripUv`, `stripSampleUv`, `stripComposite`. It REDEFINES `PZ_FINALIZE_COLOR` as the re-composite over the below-strip content, which is why a strip pack must be entry-only and must sample through `getStripColor()` (the validator lints both) |
+| `strip_transition.glsl` | LGPL | `uStrip`, `uBelow`, `iStripMotion`, `iStripRect`, `iStripAxis`, `getStripColor`, `stripAxisOffset`, `stripMask`, `stripEdgeFade`, `stripUv`, `stripSampleUv`, `stripComposite`. It REDEFINES `PHOSPHOR_FINALIZE_COLOR` as the re-composite over the below-strip content, which is why a strip pack must be entry-only and must sample through `getStripColor()` (the validator lints both) |
 | `audio.glsl` | LGPL | spectrum sampler, needs `"audio": true` |
 | `bmw_compat.glsl` | **GPL-3.0** | Burn-My-Windows shim. Including it makes the pack GPL. Do not use in a theme |
 
