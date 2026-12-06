@@ -215,7 +215,7 @@ class NewPackage(unittest.TestCase):
              'at most 32 dependencies'),
             ('bad key', {'dependencies': {'-x': {'source': 'gh:a/b'}}}, 'dependency -x must be a package ID'),
             ('self', {'dependencies': {'hello': {'source': 'gh:a/b'}}}, 'cannot depend on itself'),
-            ('short form', {'dependencies': {'fmt': '^0.3'}}, f'{dep} names no source'),
+            ('short form range', {'dependencies': {'fmt': 'latest'}}, f'{dep}: the version range "latest"'),
             ('number', {'dependencies': {'fmt': 3}}, f'{dep} must be a version range or an object'),
             ('neither', {'dependencies': {'fmt': {'version': '1.0.0'}}}, f'{dep} needs either'),
             ('both', {'dependencies': {'fmt': {'path': 'fmt', 'source': 'gh:a/b'}}}, f'{dep} needs either'),
@@ -267,6 +267,8 @@ class NewPackage(unittest.TestCase):
             'd': {'source': 'gh:x/d', 'version': '~1.2.3'},
             'e': {'source': 'gh:x/e', 'version': ''},
             'f': {'path': 'vendor/./f', 'version': '1.0.0'},
+            # The short form: a library of the package index that gave the package.
+            'g': '^0.3',
         }
         manifest['api_version'] = 1.0
         (target / 'package.json').write_text(json.dumps(manifest))
