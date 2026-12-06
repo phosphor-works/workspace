@@ -71,3 +71,7 @@ repositories:
     type: git
     url: git@github.com:phosphor-works/website.git
     version: main
+  afterglow-packages:
+    type: git
+    url: git@github.com:phosphor-works/afterglow-packages.git
+    version: main
