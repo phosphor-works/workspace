@@ -11,8 +11,7 @@ added: 2026-11-24
 A session can run in the cgroup of the user's terminal. When builds and tests filled memory and swap, systemd-oomd
 killed that whole unit four times, and every Afterglow window of the user closed. Afterglow now starts each pane in
 a systemd scope of its own (`Terminal.paneScopes`), so systemd-oomd ends only the session's pane. That still ends
-the session, and other terminals have no such scopes. Run heavy builds and tests in
-`systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0`, inside the shared lock
-`flock ~/.cache/phosphor-works-tmp/build.lock`, so that only one build runs at a time. Some test files need about
-2.5 GB each to compile, so memory limits the job count: `-j8` for a Debug build, and `-j6` for a `relwithdebinfo`
-build or a whole Afterglow build with its tests.
+the session, and other terminals have no such scopes. Run heavy builds and tests through
+`workspace/tools/run-slot`, which runs them in `systemd-run --user --scope -p MemoryMax=20G -p MemorySwapMax=0`
+and lets 2 of them run at a time. Some test files need about 2.5 GB each to compile, so memory limits the job
+count: `-j12` for a Debug build, and `-j10` for a `relwithdebinfo` build or a whole Afterglow build with its tests.

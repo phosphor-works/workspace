@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Phosphor Works Team
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Runs one build, test run or measurement in a build slot, inside a memory cap.
+#
+#   tools/run-slot cmake --build --preset dev -j12
+#   tools/run-slot --exclusive ctest --test-dir build -j12    # a measurement
+#
+# The machine runs PHOSPHOR_BUILD_SLOTS builds at the same time (2 by default).
+# Each build takes one free slot and waits while every slot is in use. With
+# --exclusive the command takes every slot, so that no other build changes
+# what it measures. The command runs in a systemd scope with MemoryMax set to
+# PHOSPHOR_BUILD_MEMORY (20G by default) and no swap, so that systemd-oomd
+# never stops the user's session: at the cap the kernel stops only the build.
+#
+# Slot 1 is the lock file build.lock, which a plain
+# `flock ~/.cache/phosphor-works-tmp/build.lock` also takes.
+set -euo pipefail
+
+exclusive=0
+if [ "${1-}" = --exclusive ]; then
+    exclusive=1
+    shift
+fi
+if [ $# -eq 0 ]; then
+    echo "usage: run-slot [--exclusive] COMMAND [ARG...]" >&2
+    exit 2
+fi
+
+slots=${PHOSPHOR_BUILD_SLOTS:-2}
+memory=${PHOSPHOR_BUILD_MEMORY:-20G}
+dir=$HOME/.cache/phosphor-works-tmp
+mkdir -p "$dir"
+
+slot_file() {
+    if [ "$1" -eq 1 ]; then
+        echo "$dir/build.lock"
+    else
+        echo "$dir/build.lock.$1"
+    fi
+}
+
+# An exclusive run holds the gate for its whole time. A shared run holds the
+# gate in shared mode only while it looks for a slot, so a waiting exclusive
+# run gets the gate as soon as no shared run is looking.
+exec {gate}>"$dir/build-gate.lock"
+
+if [ "$exclusive" -eq 1 ]; then
+    flock "$gate"
+    for ((i = 1; i <= slots; i++)); do
+        exec {fd}>"$(slot_file "$i")"
+        flock "$fd"
+    done
+else
+    flock -s "$gate"
+    found=0
+    while [ "$found" -eq 0 ]; do
+        for ((i = 1; i <= slots; i++)); do
+            exec {fd}>"$(slot_file "$i")"
+            if flock -n "$fd"; then
+                found=1
+                break
+            fi
+            exec {fd}>&-
+        done
+        [ "$found" -eq 1 ] || sleep 2
+    done
+    flock -u "$gate"
+fi
+exec {gate}>&-
+
+# The slot locks stay held by the open descriptors, which the command inherits.
+exec systemd-run --user --scope --quiet -p MemoryMax="$memory" -p MemorySwapMax=0 "$@"
