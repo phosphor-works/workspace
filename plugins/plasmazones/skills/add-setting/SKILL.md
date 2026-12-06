@@ -172,7 +172,7 @@ are silently dropped and users get the default. Do not add a fallback read, do
 not write an empty string to clear the old key, do not special-case the rename.
 
 Only a `ConfigSchemaVersion` bump is different: exactly one migration function
-in `configmigration.cpp` plus one `MigrationStep` registry entry, transforming
+in `libs/plasmazones-core/src/config/configmigration_v<N>.cpp` plus one `MigrationStep` registry entry, transforming
 the whole JSON root and stamping the new `_version`.
 
 ## Persistence is sparse
