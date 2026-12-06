@@ -61,16 +61,13 @@ of order.
 - Never commit a secret, a credential or an `.env` file, and never put a token in a command line or a log line.
 - The Bash tool runs zsh. Quote a glob that can match nothing (`'*.md'`), and do not start a word with `=`
   (`echo ====` fails).
-- Run builds and tests one at a time in the whole machine. Every session takes the shared lock for each build, test
-  run or measurement, and releases it when that step ends. A measurement holds the lock for its whole phase:
-  `flock ~/.cache/phosphor-works-tmp/build.lock <command>`. The command waits until no other session holds the lock.
-- Run each build and test run inside a memory cap:
-  `systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 <command>`. Without the cap, systemd-oomd can
-  stop the user's session. Use `-j16` for a Debug build, and `-j12` for a `relwithdebinfo` build or a whole Afterglow
-  build with its tests. The presets build with 6 jobs and test with 3. Memory limits the job count, not the number
-  of CPUs, because some test files need about 2.5 GB each to compile. The full command is
-  `flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0
-  <command>`.
+- Run each build, test run and measurement through `workspace/tools/run-slot <command>`. It waits for one of the 2
+  build slots of the machine, and runs the command in a systemd scope with `MemoryMax=20G` and no swap. Without the
+  cap, systemd-oomd can stop the user's session. The slot is free again when the command ends. A measurement runs
+  with `run-slot --exclusive <command>`, which takes both slots for its whole phase.
+- Use `-j12` for a Debug build and for `ctest`, and `-j10` for a `relwithdebinfo` build or a whole Afterglow build
+  with its tests. The presets build with 6 jobs and test with 3. Memory limits the job count, not the number of
+  CPUs, because some test files need about 2.5 GB each to compile.
 - A change is finished when it builds with no warnings and its tests pass. A green suite is not proof that a change
   in behavior works: verify it live where the repository's verify skill says so.
 - The shared git hooks run clang-format and qmlformat on the staged files and check the commit message.

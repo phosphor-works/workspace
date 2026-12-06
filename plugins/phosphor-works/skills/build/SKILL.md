@@ -47,34 +47,35 @@ grep -E "^(BUILD_TESTING|CMAKE_BUILD_TYPE|CMAKE_UNITY_BUILD|ENABLE_PCH|CMAKE_GEN
 A dir configured by hand without `-DBUILD_TESTING=ON` is the one that runs nothing. Reconfigure it with the preset,
 or pass `-DBUILD_TESTING=ON`.
 
-## The build lock, the memory cap and the job count
+## The build slots, the memory cap and the job count
 
 The machine has 64 GB and 32 CPUs. Without a cap, systemd-oomd stops the whole unit the session runs in, which can
 be the user's desktop session or the user's terminal with all its windows. Inside a scope, the kernel stops only the
-build at the cap. Several sessions can work at the same time, so a shared lock keeps their builds apart.
+build at the cap. Several sessions can work at the same time, so build slots limit how many builds run together.
 
-- Take the shared lock for every build, test run and measurement:
-  `flock ~/.cache/phosphor-works-tmp/build.lock <command>`. `flock` waits until no other session holds the lock.
-  It makes the lock file, but not the directory: run `mkdir -p ~/.cache/phosphor-works-tmp` once.
-  Hold it only while the step runs, and release it before you read the results or edit code.
-- Hold the lock for the whole phase of a measurement (a benchmark, a profile, a timing comparison), so that no
-  build of another session runs beside it and changes the numbers.
-- Run every build and every test run in the capped scope, inside the lock:
-  `flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 <command>`.
+- Run every build, test run and measurement through `workspace/tools/run-slot`:
+  `../workspace/tools/run-slot <command>` from a main checkout, and `../../../workspace/tools/run-slot <command>`
+  from a worktree (`../.worktrees/<set>/<repo>`).
+- `run-slot` takes one of 2 slots and waits while both are in use. It runs the command in a systemd scope with
+  `MemoryMax=20G` and no swap. It releases the slot when the command ends, so run only the step in it, and read the
+  results or edit code after it.
+- Run a measurement (a benchmark, a profile, a timing comparison) with `run-slot --exclusive <command>`. It takes
+  both slots for the whole phase, so that no build of another session runs beside it and changes the numbers.
+- Slot 1 is the lock file `~/.cache/phosphor-works-tmp/build.lock`, so a session that still runs
+  `flock ~/.cache/phosphor-works-tmp/build.lock <command>` takes slot 1 only.
 - Memory limits the job count, not the CPUs. Some test files need about 2.5 GB each to compile.
-  - Use `-j16` for a Debug build.
-  - Use `-j12` for a `relwithdebinfo` or `release` build, an `asan` build, or a whole Afterglow build with its tests.
-  - The build presets run 6 jobs, because the CI builds with them. Pass `-j16` for a Debug build, and `-j12` for any
-    other build. Never pass `$(nproc)`, because 32 jobs fill the 24 GB cap.
-  - The test presets run 3 jobs, because the CI runs `ctest` with them on runners of 4 CPUs. Pass `-j16` to `ctest`
+  - Use `-j12` for a Debug build.
+  - Use `-j10` for a `relwithdebinfo` or `release` build, an `asan` build, or a whole Afterglow build with its tests.
+  - The build presets run 6 jobs, because the CI builds with them. Pass `-j12` for a Debug build, and `-j10` for any
+    other build. Never pass `$(nproc)`, because 32 jobs fill the 20 GB cap.
+  - The test presets run 3 jobs, because the CI runs `ctest` with them on runners of 4 CPUs. Pass `-j12` to `ctest`
     on this machine.
 - Count the jobs that a build starts beside the main one (an `ExternalProject` or a codec build) in the job count.
 
 ## Build
 
 ```bash
-flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 \
-    cmake --build --preset dev -j16 2>&1 | tee <scratchpad>/build.log | tail -5
+../workspace/tools/run-slot cmake --build --preset dev -j12 2>&1 | tee <scratchpad>/build.log | tail -5
 grep -c "warning:" <scratchpad>/build.log
 grep -c "error:" <scratchpad>/build.log
 ```
@@ -101,8 +102,7 @@ defect.
 ## Test
 
 ```bash
-flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 \
-    ctest --test-dir build --output-on-failure --no-tests=error -j16 2>&1 | tail -15
+../workspace/tools/run-slot ctest --test-dir build --output-on-failure --no-tests=error -j12 2>&1 | tail -15
 ```
 
 - `--no-tests=error` turns "No tests were found" into a failure. Always pass it, also with `-R PATTERN`: a pattern
@@ -143,8 +143,7 @@ After a change to library, engine or app sources, or to tests, build a non-unity
 
 ```bash
 cmake --preset <debug-preset> -B build-nounity -DCMAKE_UNITY_BUILD=OFF -DENABLE_PCH=OFF
-flock ~/.cache/phosphor-works-tmp/build.lock systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 \
-    cmake --build build-nounity -j16
+../workspace/tools/run-slot cmake --build build-nounity -j12
 ```
 
 `<debug-preset>` is `dev` in Lambent and the libraries, and `debug` in PlasmaZones. Afterglow's own tree does
