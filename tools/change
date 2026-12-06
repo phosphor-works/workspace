@@ -17,10 +17,14 @@ the set when it has branch NAME, here or on origin. The set is listed in the ord
 workspace.repos, libraries first, which is the order to merge it in. After a library
 merges, move each app's pin to the merged commit before the app's pull request merges.
 
-push opens a pull request with the commit messages as its text (gh pr create --fill),
-or with --title and --body-file. It then writes a "Change set" section into the text of
-every pull request of the set, which lists all of them. Run push again after a
-repository joins the set, and every pull request lists it.
+push opens a pull request with the commit messages of its own branch as its text
+(gh pr create --fill, which takes the subject and body of a single commit, or else the branch name
+and the list of commits). --title REPO=TITLE and --body-file REPO=FILE give the text of
+the pull request of one REPO. Repeat them for each REPO. A --title or --body-file with no
+REPO= is for a push that opens one pull request only, and push refuses it when more open.
+It then writes a "Change set" section into the text of every pull request of the set,
+which lists all of them. Run push again after a repository joins the set, and every pull
+request lists it.
 
 Every session shares the main checkouts (../REPO), which stay on main: the command guard
 refuses a commit, a branch switch or an edit there. start makes NAME in a worktree of each
@@ -253,10 +257,29 @@ def with_section(body, section):
     return body.rstrip() + '\n\n' + section + '\n'
 
 
+def per_repo(values, option, opening, in_set):
+    """{repo: value} from the values of OPTION: REPO=VALUE for one repository, or a plain VALUE when one
+    pull request opens. A plain value for several new pull requests would give them all the same text."""
+    out = {}
+    for value in values or []:
+        repo, sep, rest = value.partition('=')
+        if sep and repo in repos():
+            if repo not in in_set:
+                sys.exit(f'{option} {repo}=...: {repo} is not in the set.')
+            out[repo] = rest
+        elif len(opening) == 1:
+            out[opening[0]] = value
+        else:
+            sys.exit(f'{option} without REPO= is for one new pull request, and this push opens '
+                     f'{len(opening)} ({", ".join(opening) or "none"}). Give {option} REPO=... for each repository, '
+                     'or leave it out to use the commit messages.')
+    return out
+
+
 def cmd_push(args):
     name = args.name or default_name()
-    if args.body_file and not args.title:
-        sys.exit('--body-file needs --title.')
+    # First decide what to do in each repository, so that a bad option stops the push before it starts.
+    plan = []
     for repo, local, remote in members(name):
         if not local:
             continue
@@ -267,14 +290,30 @@ def cmd_push(args):
         if existing and existing['state'] != 'OPEN':
             print(f'{repo}: #{existing["number"]} is {existing["state"].lower()}, not pushed')
             continue
+        plan.append((repo, local, remote, existing is None))
+    opening = [repo for repo, _, _, opens in plan if opens]
+    in_set = [repo for repo, _, _, _ in plan]
+    titles = per_repo(args.title, '--title', opening, in_set)
+    bodies = per_repo(args.body_file, '--body-file', opening, in_set)
+    for repo in bodies:
+        if repo not in titles:
+            sys.exit(f'--body-file for {repo} needs a --title for {repo}.')
+    for repo in sorted(set(titles) - set(opening)):
+        print(f'{repo}: has a pull request already, its --title and --body-file are not used')
+
+    for repo, local, remote, opens in plan:
         if unpushed(repo, name, local, remote):
             git(repo, 'push', '--quiet', '-u', 'origin', name)
             print(f'{repo}: pushed')
-        if pull_request(repo, name) is None:
+        if opens and pull_request(repo, name) is None:
             cmd = ['gh', 'pr', 'create', '--repo', slug(repo), '--head', name, '--base', 'main']
-            cmd += ['--title', args.title, '--body-file', args.body_file] if args.title and args.body_file else \
-                ['--title', args.title, '--fill'] if args.title else ['--fill']
-            url = run(cmd, cwd=repo_dir(repo)).stdout.strip().splitlines()[-1]
+            if repo in bodies:
+                cmd += ['--title', titles[repo], '--body-file', bodies[repo]]
+            elif repo in titles:
+                cmd += ['--title', titles[repo], '--fill']
+            else:
+                cmd += ['--fill']
+            url = run(cmd, cwd=checkout(repo, name)).stdout.strip().splitlines()[-1]
             print(f'{repo}: opened {url}')
 
     prs = [(slug(repo), pr) for repo, _, _ in members(name) for pr in [pull_request(repo, name)] if pr]
@@ -443,8 +482,11 @@ def main():
     status.set_defaults(func=cmd_status)
     push = sub.add_parser('push', help='push, open the pull requests and link them')
     push.add_argument('name', nargs='?')
-    push.add_argument('--title', help='title of each new pull request')
-    push.add_argument('--body-file', help='text of each new pull request (needs --title)')
+    push.add_argument('--title', action='append', metavar='[REPO=]TITLE',
+                      help='title of the new pull request of REPO (repeat for each REPO), '
+                           'or of the only new pull request')
+    push.add_argument('--body-file', action='append', metavar='[REPO=]FILE',
+                      help='text of the new pull request of REPO, as --title (needs a --title for REPO)')
     push.set_defaults(func=cmd_push)
     build = sub.add_parser('build', help='run the superbuild on the set')
     build.add_argument('name', nargs='?')

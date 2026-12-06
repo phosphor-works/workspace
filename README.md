@@ -127,6 +127,11 @@ directory. Each pull request of the set gets a "Change set" section that lists t
 updates the section when a repository joins the set. The list is in merge order, libraries first. After a library
 merges, move the pin of each app to the merged commit before the app merges.
 
+Each new pull request takes the commit messages of its own branch as its title and text. To give other text, name
+the repository: `--title PlasmaZones='feat: use the new api' --body-file PlasmaZones=pr.md`. Repeat the options for
+each repository. A `--title` or `--body-file` with no `REPO=` is for a push that opens one pull request only. `push`
+refuses it when it opens more.
+
 A pull request on `workspace` runs the superbuild with each repository that has the same branch. Thus a set that
 includes `workspace` builds there. `tools/change build` is for a set with no `workspace` branch.
 
