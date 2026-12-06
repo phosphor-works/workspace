@@ -41,7 +41,8 @@
     "phosphor-engine-libs": "collection",
     "phosphor-components": "collection",
     "phosphor-shell-libs": "collection",
-    "Lambent": "app"
+    "Lambent": "app",
+    "afterglow-packages": "other"
   },
   "contributing": {
     "common": [["The configuration files, such as `.editorconfig` and `lefthook.yml`", "CC0-1.0"]],
@@ -110,6 +111,11 @@
       },
       "design-language": {
         "parts": [["The storybook in `storybook/`, with its tests", "LGPL-2.1-or-later"]],
+        "texts": "`LICENSES/`"
+      },
+      "afterglow-packages": {
+        "parts": [["The package entries in `packages/`, `index.json` and `tools/check_package.py`", "CC0-1.0"],
+                  ["The other tools and their tests", "GPL-3.0-or-later"]],
         "texts": "`LICENSES/`"
       },
       "phosphor-bots": {
