@@ -153,14 +153,17 @@ read once on the upgrade and ignored afterwards.
 Every pack id in a chain must exist AND belong to the surface family: an unknown id, or a
 pointer pack on a surface path, refuses the whole decoration set on apply and import
 (`decorationpagecontroller_sets.cpp`), unlike a parameter typo, which is ignored.
-Supported surface paths (`../phosphor-libs/libs/phosphor-surface/include/PhosphorSurface/DecorationSupportedPaths.h`,
-verified 2026-09-07). Leaves: `window.tiled`, `window.snapped`, `window.floating`, `osd`,
-`popup.snapAssist`, `popup.zoneSelector`, `popup.layoutPicker`, `popup.cheatsheet`,
-`shell.panel`, `shell.appletPopup`, `shell.phosphor.{bar,popout,osd,notification,picker,lock}`,
-and `pointer` (baseline-isolated, pointer packs only; never written by a theme set).
+Supported surface paths: each host registers its own with the table of
+`../phosphor-libs/libs/phosphor-surface/include/PhosphorSurface/DecorationSurfaceRegistry.h`. The library holds
+`shell` and `pointer` (baseline-isolated, pointer packs only, never written by a theme set). phosphor-engine-libs
+holds `window.tiled`, `window.snapped`, `window.floating` (`PhosphorEngine/PlacementDecorationPaths.h`), `osd`,
+`popup.snapAssist`, `popup.zoneSelector`, `popup.layoutPicker` and `popup.cheatsheet`
+(`PhosphorEngineRuntime/DecorationSurfaces.h`), and keeps every path below `shell`. The KWin effect holds
+`shell.panel` and `shell.appletPopup` (`kwin-effect/plasmazoneseffect/decoration_surfaces.h`). Lambent holds
+`shell.phosphor.{bar,popout,osd,notification,picker,lock,cheatsheet}` (`lambent/src/ShellDecorationSurfaces.h`).
 Cascade parents: `window`, `popup`, `shell`, `shell.phosphor`. A theme set writes `window`
 (covers all three placement states), `osd`, `popup` or the four popup leaves, `shell.panel`,
-`shell.appletPopup`. Re-read that header before writing paths. There are no focused/unfocused
+`shell.appletPopup`. Re-read those headers before you write paths. There are no focused/unfocused
 slots; packs read focus themselves via `focusDim()`.
 Parameter values must name declared params of that pack. Nothing validates them: an
 undeclared id is silently ignored at stage compose (`../phosphor-libs/libs/phosphor-surface/src/surfacechaincompose.cpp`
