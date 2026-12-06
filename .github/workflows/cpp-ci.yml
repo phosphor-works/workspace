@@ -56,6 +56,9 @@
 # The repository holds the package lists: .github/ci/arch-packages.txt (for
 # both Arch jobs) and, for Fedora, .github/ci/fedora-packages.txt. One package on each line, and
 # `#` starts a comment.
+#
+# A workspace pull request that changes this file runs it from its own branch
+# against one library repository (cpp-ci-test.yml).
 
 name: C++ CI
 
@@ -124,6 +127,13 @@ on:
           package lists must hold xorg-server-xvfb (Arch) and xorg-x11-server-Xvfb (Fedora), and Mesa.
         type: boolean
         default: false
+      repository:
+        description: >-
+          The repository (owner/name) that the jobs check out at its default branch, in place of the caller's. The jobs
+          then build on every pull request, also one that changes only documents. Only the workspace test
+          of this workflow (cpp-ci-test.yml) sets it.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -141,6 +151,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          repository: ${{ inputs.repository || github.repository }}
           fetch-depth: 2
 
       - name: Code or only documentation
@@ -149,9 +160,11 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           TESTED: ${{ inputs.tested-docs }}
+          # The pull request is not one of the repository under test.
+          OTHER: ${{ inputs.repository != '' }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" != pull_request ]; then
+          if [ "$EVENT" != pull_request ] || [ "$OTHER" = true ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -206,6 +219,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
 
       - name: Install packages
         shell: bash
@@ -414,6 +429,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
 
       # clang ships clang-format and qt6-declarative ships qmlformat, from the
       # same Arch packages contributors use, because their output changes
@@ -482,6 +499,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24  # v31.11.1
