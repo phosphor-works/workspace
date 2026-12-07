@@ -113,15 +113,19 @@ defect.
 
 ### Test isolation
 
-The phosphor-libs CMake helper `PhosphorTestIsolation.cmake` gives each test a private D-Bus and a private XDG
-tree. The trees reach it through `PHOSPHOR_LIBS_CMAKE_DIR`. Each test tree calls
-`phosphor_apply_directory_test_isolation()` at the bottom of its tests `CMakeLists.txt`.
+The phosphor-libs CMake helper `PhosphorTestIsolation.cmake` gives each test a private D-Bus, a private XDG
+tree and a `HOME` of its own in the build tree (`test-home/<test>`). The trees reach it through
+`PHOSPHOR_LIBS_CMAKE_DIR`. Each test tree calls `phosphor_apply_directory_test_isolation()` at the bottom of its tests
+`CMakeLists.txt`. `phosphor_check_test_isolation()`, last in each root `CMakeLists.txt`, stops the configure when a
+test runs without the isolation.
 
 - The test launcher is `dbus-run-session` with `test-session-bus.conf`. That conf declares **no** service dirs on
   purpose. A stock `dbus-run-session` still reads the standard service dirs, so an installed daemon gets activated
   on the private bus, holds the test's stdout pipe open, and **ctest hangs after the test passes**.
 - Without the XDG half, a test that resolves a config or data path writes into the user's real `~/.config` and
   `~/.local/share`.
+- Without the `HOME`, a test that calls `QStandardPaths::setTestModeEnabled(true)` writes into the user's real
+  `~/.qttest`, because the test mode ignores `XDG_*_HOME`.
 - Add a new test ABOVE the sweep, so the sweep picks it up. A test registered below that line gets no launcher and
   no XDG sandbox.
 - A library test tree that walks up to the module with a relative path (`../../../cmake/`) falls back to a stand-in
