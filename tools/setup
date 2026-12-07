@@ -19,9 +19,11 @@
 #    session or /reload-plugins, with no push.
 # 3. Installs the plugins that each repo's .claude/settings.json enables, at
 #    project scope in that repo. Claude Code needs this once for each clone.
-# 4. Installs the git hooks (lefthook install) in every repository that has a
+# 4. Writes each repository's local Antigravity configuration (.agents/) with
+#    tools/agy-setup so rules, skills, agents and hooks match Claude Code.
+# 5. Installs the git hooks (lefthook install) in every repository that has a
 #    lefthook.yml. The shared hooks come from lefthook/common.yml here.
-# 5. Sets up the lesson index: a virtualenv with the pinned dependencies in
+# 6. Sets up the lesson index: a virtualenv with the pinned dependencies in
 #    ~/.local/share/phosphor-works/lessons, the local embedding model (about
 #    65 MB, downloaded once) and the index of the lesson files.
 set -euo pipefail
@@ -53,31 +55,33 @@ for git_dir in "$root"/*/.git; do
     fi
 done
 
-if ! command -v claude >/dev/null 2>&1; then
-    echo "Claude Code is not installed: skipping the plugins."
-    exit 0
-fi
+if command -v claude >/dev/null 2>&1; then
+    echo "== Registering $here as the phosphor-works plugin marketplace"
+    if claude plugin marketplace list 2>/dev/null | grep -qF "Folder ($here)"; then
+        echo "already registered"
+    else
+        claude plugin marketplace add "$here"
+    fi
 
-echo "== Registering $here as the phosphor-works plugin marketplace"
-if claude plugin marketplace list 2>/dev/null | grep -qF "Folder ($here)"; then
-    echo "already registered"
-else
-    claude plugin marketplace add "$here"
-fi
-
-echo "== Installing the plugins each repo enables"
-for settings in "$root"/*/.claude/settings.json; do
-    repo=$(dirname "$(dirname "$settings")")
-    plugins=$(python3 -I -c '
+    echo "== Installing the plugins each repo enables"
+    for settings in "$root"/*/.claude/settings.json; do
+        repo=$(dirname "$(dirname "$settings")")
+        plugins=$(python3 -I -c '
 import json, sys
 enabled = json.load(open(sys.argv[1])).get("enabledPlugins", {})
 print(" ".join(p for p, on in enabled.items() if on and p.endswith("@phosphor-works")))
 ' "$settings")
-    for plugin in $plugins; do
-        (cd "$repo" && claude plugin install "$plugin" --scope project >/dev/null) \
-            && echo "$(basename "$repo"): $plugin"
+        for plugin in $plugins; do
+            (cd "$repo" && claude plugin install "$plugin" --scope project >/dev/null) \
+                && echo "$(basename "$repo"): $plugin"
+        done
     done
-done
+else
+    echo "Claude Code is not installed: skipping the Claude Code plugins."
+fi
+
+echo "== Configuring Antigravity (.agents/) in each checkout"
+python3 -I "$here/tools/agy-setup"
 
 echo "== Installing the git hooks"
 if command -v lefthook >/dev/null 2>&1; then

@@ -1,0 +1,30 @@
+{
+  "phosphor-works": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|call_mcp_tool|mcp_afterglow_run",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ../plugins/phosphor-works/hooks/agy_hook.py pre-tool",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 -I ../plugins/phosphor-works/hooks/agy_hook.py pre-invocation",
+        "timeout": 15
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -I ../plugins/phosphor-works/hooks/agy_hook.py stop",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -408,6 +408,7 @@ LOCAL_PATHS = [
     (r'(^|/)(__pycache__|\.cache)(/|$)|(^|(?<!skills)/)build([^/]*/|[^/.]*$)', '__pycache__/, build*/, .cache/'),
     (r'(^|/)\.claude/(worktrees|audit-|final-report|settings\.local|scheduled_tasks)',
      '.claude/worktrees/, .claude/settings.local.json, the .claude/audit-* ledgers'),
+    (r'(^|/)\.agents/agents(/|$)', '.agents/agents/'),
 ]
 BUILD_TREE = r'^(build[^/]*|\.cache)/'
 
