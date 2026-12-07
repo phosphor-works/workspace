@@ -98,6 +98,24 @@ of order.
   `workspace/tools/pr-wait` (`phosphor-works:pr-wait`), never with a polling loop of your own. Leave pull requests that you did not open alone: the user's, other
   sessions' and contributors'.
 
+## Stacked pull requests
+
+A stack is a set of pull requests in one repository with chained bases. The base of each one is the branch of the
+one below it. Use `gh stack`, the GitHub extension for stacks
+([docs](https://docs.github.com/en/pull-requests/how-tos/stacked-pull-requests)). Install it with
+`gh extension install github/gh-stack`.
+
+- All branches of a stack must be in the same repository. A branch in a fork cannot be in a stack.
+- To link the pull requests, run `GH_REPO=OWNER/REPO gh stack link A B C`, with the numbers from the bottom to the
+  top. With numbers, it pushes nothing. Use `GH_REPO`, because the `--repo` flag does not work.
+- `gh api repos/OWNER/REPO/stacks/N` shows a stack.
+- A pull request in a stack cannot change its base. To change it, run `gh stack unstack N`, then
+  `gh pr edit N --base BRANCH`, then link the stack again.
+- When the bottom pull request merges, GitHub rebases the others on its server. Then it sets the base of the next
+  one to `main`.
+- Merge from the bottom up only. A pull request that merges before the one below it lands in that branch, not in
+  `main`.
+
 ## Issues
 
 Planned work across the suite is an issue in the `workspace` repository, with these labels:
