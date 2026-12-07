@@ -213,7 +213,7 @@ class AgySetupTests(unittest.TestCase):
             self.assertIn('trigger: glob', mux_rule)
             self.assertIn('globs: "mux/**, afterglow/src/mux/**"', mux_rule)
             self.assertIn('description: "Mux rules"', mux_rule)
-            self.assertIn('Keep XDG private.', mux_rule)
+            self.assertIn('@[mux.md](../../.claude/rules/mux.md)', mux_rule)
 
             always_rule = (app / '.agents' / 'rules' / 'claude-always.md').read_text(encoding='utf-8')
             self.assertIn('trigger: always_on', always_rule)
@@ -222,10 +222,17 @@ class AgySetupTests(unittest.TestCase):
             qml_lessons = (app / '.agents' / 'rules' / 'lessons-qml.md').read_text(encoding='utf-8')
             self.assertIn('trigger: glob', qml_lessons)
             self.assertIn('Shared QML trap', qml_lessons)
-            self.assertNotIn('SPDX-FileCopyrightText', qml_lessons)
+            self.assertIn(
+                '@[shared-qml-trap](../../../workspace/plugins/phosphor-works/lessons/shared-qml-trap.md)',
+                qml_lessons,
+            )
 
             shader_lessons = (app / '.agents' / 'rules' / 'lessons-shader.md').read_text(encoding='utf-8')
             self.assertIn('Afterglow shader trap', shader_lessons)
+            self.assertIn(
+                '@[afterglow-shader-trap](../../../workspace/plugins/phosphor-works/lessons/afterglow-shader-trap.md)',
+                shader_lessons,
+            )
 
             # Website-only lesson must not appear in Afterglow
             all_rules = '\n'.join(p.read_text(encoding='utf-8') for p in (app / '.agents' / 'rules').glob('*.md'))

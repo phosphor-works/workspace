@@ -284,18 +284,22 @@ def first_heading(text, fallback):
     return fallback
 
 
+def format_rule_frontmatter(trigger, description, globs=None):
+    lines = ['---', f'trigger: {trigger}']
+    if globs:
+        lines.append(f'globs: {json.dumps(globs)}')
+    lines.append(f'description: {json.dumps(description)}')
+    lines.append('---')
+    return '\n'.join(lines) + '\n\n'
+
+
 def write_rule_chunks(rules_dir, stem, trigger, description, body, globs=None):
     """Write one rule file or split numbered files under MAX_RULE_BYTES."""
-    def frontmatter(desc):
-        lines = ['---', f'trigger: {trigger}']
-        if globs:
-            lines.append(f'globs: {json.dumps(globs)}')
-        lines.append(f'description: {json.dumps(desc)}')
-        lines.append('---')
-        return '\n'.join(lines) + '\n\n'
-
     if len(body.encode('utf-8')) <= MAX_RULE_BYTES:
-        (rules_dir / f'{stem}.md').write_text(frontmatter(description) + body.rstrip() + '\n', encoding='utf-8')
+        (rules_dir / f'{stem}.md').write_text(
+            format_rule_frontmatter(trigger, description, globs) + body.rstrip() + '\n',
+            encoding='utf-8',
+        )
         return
 
     parts = split_markdown(body, MAX_RULE_BYTES)
@@ -303,13 +307,13 @@ def write_rule_chunks(rules_dir, stem, trigger, description, body, globs=None):
     for index, (summary, chunk) in enumerate(parts, 1):
         desc = f'{description} (part {index}/{total}: {summary})'
         (rules_dir / f'{stem}-{index}.md').write_text(
-            frontmatter(desc) + chunk.rstrip() + '\n',
+            format_rule_frontmatter(trigger, desc, globs) + chunk.rstrip() + '\n',
             encoding='utf-8',
         )
 
 
 def write_claude_rules(rules_dir, checkout):
-    """Mirror .claude/rules/*.md into .agents/rules/claude-*.md with Antigravity frontmatter."""
+    """Mirror .claude/rules/*.md into .agents/rules/claude-*.md via live includes."""
     rules_dir.mkdir(parents=True, exist_ok=True)
     for stale in rules_dir.glob('claude-*.md'):
         stale.unlink()
@@ -329,30 +333,17 @@ def write_claude_rules(rules_dir, checkout):
         paths = parse_yaml_string_list(fields.get('paths', ''))
         raw_desc = (fields.get('description') or '').strip().strip('"\'')
         description = raw_desc or first_heading(body, f'{repo_name} rule ({rel})')
-
-        if paths:
-            write_rule_chunks(
-                rules_dir,
-                f'claude-{safe}',
-                'glob',
-                description,
-                body,
-                globs=', '.join(paths),
-            )
-            continue
+        trigger = 'glob' if paths else 'always_on'
+        globs = ', '.join(paths) if paths else None
 
         if len(body.encode('utf-8')) <= MAX_RULE_BYTES:
             rel_include = Path(os.path.relpath(source, rules_dir)).as_posix()
             (rules_dir / f'claude-{safe}.md').write_text(
-                '---\n'
-                'trigger: always_on\n'
-                f'description: {json.dumps(description)}\n'
-                '---\n\n'
-                f'@[{rel}]({rel_include})\n',
+                format_rule_frontmatter(trigger, description, globs) + f'@[{rel}]({rel_include})\n',
                 encoding='utf-8',
             )
         else:
-            write_rule_chunks(rules_dir, f'claude-{safe}', 'always_on', description, body)
+            write_rule_chunks(rules_dir, f'claude-{safe}', trigger, description, body, globs=globs)
 
 
 def load_applicable_lessons(workspace, repo_name):
@@ -373,14 +364,14 @@ def load_applicable_lessons(workspace, repo_name):
             continue
         domains = {d.lower() for d in parse_yaml_string_list(fields.get('domains', ''))}
         title = (fields.get('title') or path.stem).strip().strip('"\'')
-        body = re.sub(r'<!--.*?-->', '', match.group(2), flags=re.S).strip()
-        if body:
-            found.append((path.stem, title, domains, body))
+        body_raw = match.group(2)
+        if re.sub(r'<!--.*?-->', '', body_raw, flags=re.S).strip():
+            found.append((path, path.stem, title, domains, len(body_raw.encode('utf-8'))))
     return found
 
 
 def write_lesson_rules(rules_dir, checkout, workspace):
-    """Compile repo-applicable lessons into domain-scoped .agents/rules/lessons-*.md files."""
+    """Link repo-applicable lessons into domain-scoped .agents/rules/lessons-*.md files."""
     rules_dir.mkdir(parents=True, exist_ok=True)
     for stale in rules_dir.glob('lessons-*.md'):
         stale.unlink()
@@ -391,27 +382,40 @@ def write_lesson_rules(rules_dir, checkout, workspace):
         return
 
     grouped = {name: [] for name, _, _, _, _ in LESSON_BUCKETS}
-    for lesson_id, title, domains, body in lessons:
+    for path, lesson_id, title, domains, expanded_bytes in lessons:
         for bucket_name, bucket_domains, _, _, _ in LESSON_BUCKETS:
             if not bucket_domains or (domains & bucket_domains):
-                grouped[bucket_name].append((lesson_id, title, body))
+                grouped[bucket_name].append((path, lesson_id, title, expanded_bytes))
                 break
 
     for bucket_name, _, trigger, globs, description in LESSON_BUCKETS:
         items = grouped[bucket_name]
         if not items:
             continue
-        sections = [f'# {description}']
-        for lesson_id, title, body in items:
-            sections.append(f'## {title}\n\n`{lesson_id}`\n\n{body}')
-        write_rule_chunks(
-            rules_dir,
-            f'lessons-{bucket_name}',
-            trigger,
-            description,
-            '\n\n'.join(sections),
-            globs=globs,
-        )
+        heading = f'# {description}'
+        heading_bytes = len(heading.encode('utf-8'))
+        chunks, current, current_bytes = [], [], heading_bytes
+        for path, lesson_id, title, expanded_bytes in items:
+            rel_include = Path(os.path.relpath(path, rules_dir)).as_posix()
+            entry = f'## {title}\n\n@[{lesson_id}]({rel_include})'
+            entry_expanded = len(f'\n\n## {title}\n\n'.encode('utf-8')) + expanded_bytes
+            if current and current_bytes + entry_expanded > MAX_RULE_BYTES:
+                chunks.append(heading + '\n\n' + '\n\n'.join(current) + '\n')
+                current, current_bytes = [entry], heading_bytes + entry_expanded
+            else:
+                current.append(entry)
+                current_bytes += entry_expanded
+        if current:
+            chunks.append(heading + '\n\n' + '\n\n'.join(current) + '\n')
+
+        total = len(chunks)
+        for index, content in enumerate(chunks, 1):
+            suffix = '' if total == 1 else f'-{index}'
+            desc = description if total == 1 else f'{description} (part {index}/{total})'
+            (rules_dir / f'lessons-{bucket_name}{suffix}.md').write_text(
+                format_rule_frontmatter(trigger, desc, globs) + content,
+                encoding='utf-8',
+            )
 
 
 def rename_skill_frontmatter(text, new_name):
