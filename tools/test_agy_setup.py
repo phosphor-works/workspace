@@ -59,6 +59,24 @@ def make_fake_workspace(root):
     )
     (pw / 'hooks').mkdir(parents=True)
     (pw / 'hooks' / 'agy_hook.py').write_text('#!/usr/bin/env python3\n', encoding='utf-8')
+    (pw / 'lessons').mkdir(parents=True)
+    (pw / 'lessons' / 'shared-qml-trap.md').write_text(
+        '---\nid: shared-qml-trap\ntitle: Shared QML trap\nrepos: [all]\ndomains: [qml]\nadded: 2026-12-06\n---\n'
+        '<!-- SPDX-FileCopyrightText: 2026 Phosphor Works Team -->\n'
+        '<!-- SPDX-License-Identifier: GPL-3.0-or-later -->\n\n'
+        'Register every QML file.\n',
+        encoding='utf-8',
+    )
+    (pw / 'lessons' / 'afterglow-shader-trap.md').write_text(
+        '---\nid: afterglow-shader-trap\ntitle: Afterglow shader trap\nrepos: [Afterglow]\ndomains: [shader]\nadded: 2026-12-06\n---\n\n'
+        'Check buffer budget.\n',
+        encoding='utf-8',
+    )
+    (pw / 'lessons' / 'other-repo-only.md').write_text(
+        '---\nid: other-repo-only\ntitle: Website only trap\nrepos: [website]\ndomains: [build]\nadded: 2026-12-06\n---\n\n'
+        'Website only.\n',
+        encoding='utf-8',
+    )
 
     # afterglow plugin (collides on 'build')
     ag = ws / 'plugins' / 'afterglow'
@@ -169,6 +187,56 @@ class AgySetupTests(unittest.TestCase):
             self.assertEqual(status.stdout, '')
             rm = subprocess.run(['git', '-C', str(app), 'worktree', 'remove', str(wt)], capture_output=True, text=True)
             self.assertEqual(rm.returncode, 0, rm.stderr)
+
+    def test_claude_rules_and_repo_filtered_lessons_compile_to_scoped_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ws = make_fake_workspace(root)
+            app = root / 'Afterglow'
+            init_git(app)
+            (app / '.claude' / 'rules').mkdir(parents=True)
+            (app / '.claude' / 'rules' / 'mux.md').write_text(
+                '---\npaths:\n  - "mux/**"\n  - "afterglow/src/mux/**"\n---\n\n# Mux rules\n\nKeep XDG private.\n',
+                encoding='utf-8',
+            )
+            (app / '.claude' / 'rules' / 'always.md').write_text(
+                '# Always rule\n\nApplies everywhere.\n',
+                encoding='utf-8',
+            )
+            (app / 'CLAUDE.md').write_text('# Afterglow\n\nShort.\n', encoding='utf-8')
+            subprocess.run(['git', '-C', str(app), 'add', 'CLAUDE.md', '.claude'], check=True)
+            subprocess.run(['git', '-C', str(app), 'commit', '-q', '-m', 'init'], check=True)
+
+            agy_setup.configure_checkout(app, ws)
+
+            mux_rule = (app / '.agents' / 'rules' / 'claude-mux.md').read_text(encoding='utf-8')
+            self.assertIn('trigger: glob', mux_rule)
+            self.assertIn('globs: "mux/**, afterglow/src/mux/**"', mux_rule)
+            self.assertIn('description: "Mux rules"', mux_rule)
+            self.assertIn('Keep XDG private.', mux_rule)
+
+            always_rule = (app / '.agents' / 'rules' / 'claude-always.md').read_text(encoding='utf-8')
+            self.assertIn('trigger: always_on', always_rule)
+            self.assertIn('@[always.md](../../.claude/rules/always.md)', always_rule)
+
+            qml_lessons = (app / '.agents' / 'rules' / 'lessons-qml.md').read_text(encoding='utf-8')
+            self.assertIn('trigger: glob', qml_lessons)
+            self.assertIn('Shared QML trap', qml_lessons)
+            self.assertNotIn('SPDX-FileCopyrightText', qml_lessons)
+
+            shader_lessons = (app / '.agents' / 'rules' / 'lessons-shader.md').read_text(encoding='utf-8')
+            self.assertIn('Afterglow shader trap', shader_lessons)
+
+            # Website-only lesson must not appear in Afterglow
+            all_rules = '\n'.join(p.read_text(encoding='utf-8') for p in (app / '.agents' / 'rules').glob('*.md'))
+            self.assertNotIn('Website only trap', all_rules)
+
+            # Workspace itself also gets applicable lessons while staying clean in git status
+            agy_setup.configure_checkout(ws, ws)
+            self.assertTrue((ws / '.agents' / 'rules' / 'lessons-qml.md').is_file())
+            self.assertFalse((ws / '.agents' / 'rules' / 'lessons-shader.md').exists())
+            ws_status = subprocess.run(['git', '-C', str(ws), 'status', '--porcelain'], capture_output=True, text=True)
+            self.assertEqual(ws_status.stdout, '')
 
 
 if __name__ == '__main__':
