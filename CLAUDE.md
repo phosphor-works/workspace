@@ -31,7 +31,7 @@ development only. `packaging` owns releases, rebuild watching and CI images, and
 | `workspace.repos` | The vcstool manifest of every repo, cloned as siblings of this one |
 | `CMakeLists.txt`, `CMakePresets.json` | The superbuild and its presets: everything (`dev`, `release`, `relwithdebinfo`, `asan`) or one app against the sibling libraries (`plasmazones`, `lambent`, `afterglow`, each with `-asan`) |
 | `tools/setup` | Clones the missing repos, registers this checkout as the plugin marketplace, installs the plugins in each repo, configures Antigravity (`tools/agy-setup`), sets up the lesson index |
-| `tools/agy-setup` | Writes local `.agents/` rules, skills, subagents and hooks for each checkout and worktree from `.claude/settings.json` and `plugins/`. `tools/test_agy_setup.py` tests it |
+| `tools/agy-setup` | Writes local `.agents/` rules (including `.claude/rules/` and domain-scoped lessons), skills, subagents and hooks for each checkout and worktree. `tools/test_agy_setup.py` tests it |
 | `tools/snapshot` | The exact commit of every repo, as a vcstool manifest |
 | `tools/probes/` | Small programs that `probes.yml` runs on the runners, such as the lavapipe dma-buf import that Phosphor's CI needs |
 | `LICENSES/` | The license texts (REUSE): `GPL-3.0-or-later` for this repo's code, `CC0-1.0` for its configuration, and `LGPL-2.1-or-later`, which `tools/new-repo` copies into a library repository with the other two |

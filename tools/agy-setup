@@ -8,15 +8,19 @@
 
 Reads each checkout's .claude/settings.json to find which plugins of this
 workspace it enables (defaulting to phosphor-works when absent). Writes rules
-for claude/conventions.md and CLAUDE.md (split under Antigravity's 24 KB rule
-cap when larger than 22 KB), skills.json with collision-free local wrappers for
-skills shared across plugins, Antigravity-compatible agent definitions under
-.agents/agents/, and hooks.json wired to plugins/phosphor-works/hooks/agy_hook.py.
+for claude/conventions.md, CLAUDE.md (split under Antigravity's 24 KB rule cap
+when larger than 22 KB), .claude/rules/*.md (mapping paths: to trigger: glob),
+and repo-applicable lessons from plugins/phosphor-works/lessons/*.md grouped
+into domain-scoped rules. Also writes skills.json with collision-free local
+wrappers for skills shared across plugins, Antigravity-compatible agent
+definitions under .agents/agents/, and hooks.json wired to
+plugins/phosphor-works/hooks/agy_hook.py.
 
 In a checkout where .agents/hooks.json is tracked in git (workspace), tracked
-files stay untouched and only .agents/agents/ is written (excluded via
-.git/info/exclude). In every other checkout, the whole .agents/ directory is
-generated and excluded via .git/info/exclude so git status stays clean.
+files stay untouched and only generated subagents and scoped rules are written
+(excluded via .git/info/exclude). In every other checkout, the whole .agents/
+directory is generated and excluded via .git/info/exclude so git status stays
+clean.
 
 Tests: python3 -I tools/test_agy_setup.py
 """
@@ -38,6 +42,53 @@ MAX_RULE_BYTES = 22_000
 AGENT_TOOLS = ('read_file', 'run_command', 'send_message')
 HOOK_MATCHER = 'run_command|edit_file|write_file|call_mcp_tool|mcp_afterglow_run'
 
+# Domain buckets for lessons from plugins/phosphor-works/lessons/*.md. Checked
+# in order so each lesson lands in one scoped rule file (zero always_on bloat).
+LESSON_BUCKETS = (
+    (
+        'qml',
+        {'qml'},
+        'glob',
+        '**/*.qml, **/*.js, **/CMakeLists.txt',
+        'Lessons learned for QML modules, resource aliases, bindings and Qt Quick tests',
+    ),
+    (
+        'shader',
+        {'shader', 'render', 'animation'},
+        'glob',
+        '**/*.glsl, **/*.frag, **/*.vert, **/metadata.json, **/*Shader*, **/*shader*, **/*Render*, **/*render*, **/*PostChain*, **/*Animation*, **/*animation*',
+        'Lessons learned for GLSL shaders, render budgets, animations and GPU tests',
+    ),
+    (
+        'cmake-and-packaging',
+        {'cmake', 'packaging', 'nix'},
+        'glob',
+        '**/CMakeLists.txt, **/cmake/**, **/CMakePresets.json, **/nix/**, **/*.nix, **/flake.nix, **/PKGBUILD*, **/*.spec, **/debian/**',
+        'Lessons learned for CMake, CPM pins, Nix builds and packaging recipes',
+    ),
+    (
+        'ci',
+        {'ci'},
+        'glob',
+        '**/.github/**, **/tools/**',
+        'Lessons learned for GitHub Actions CI, caches, runner environments and repo tools',
+    ),
+    (
+        'cpp-and-tests',
+        {'cpp-qt', 'test', 'luau', 'wayland', 'geometry', 'terminal', 'crash', 'i18n', 'freebsd'},
+        'glob',
+        '**/*.cpp, **/*.h, **/*.hpp, **/*.luau, **/tests/**, **/test_*',
+        'Lessons learned for C++20/Qt 6, Wayland, Luau, PTY and test suites',
+    ),
+    (
+        'general',
+        set(),
+        'model_decision',
+        None,
+        'Lessons learned from earlier phosphor-works sessions on builds, verification, git, shell, config, comments and agent workflows',
+    ),
+)
+
 
 def git_output(checkout, *args):
     result = subprocess.run(['git', '-C', str(checkout), *args], capture_output=True, text=True)
@@ -56,6 +107,14 @@ def main_workspace_dir(here=HERE):
 def git_common_dir(checkout):
     common = git_output(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')
     return Path(common) if common else None
+
+
+def checkout_repo_name(checkout):
+    """Main repository directory name for CHECKOUT (resolves worktrees to their main repo)."""
+    common = git_common_dir(checkout)
+    if common is not None and common.name == '.git':
+        return common.parent.name
+    return checkout.name
 
 
 def is_tracked_agents(checkout):
@@ -198,6 +257,160 @@ def write_rules(agents_dir, checkout, workspace):
             '---\n\n'
             f'{chunk}\n',
             encoding='utf-8',
+        )
+
+
+def parse_yaml_string_list(raw):
+    """Parse a YAML inline list ([a, b]) or block list (- a) into strings."""
+    raw = raw.strip()
+    if not raw:
+        return []
+    if raw.startswith('[') and raw.endswith(']'):
+        return [item.strip().strip('"\'') for item in raw[1:-1].split(',') if item.strip()]
+    items = []
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if stripped.startswith('- '):
+            value = stripped[2:].strip().strip('"\'')
+            if value:
+                items.append(value)
+    return items
+
+
+def first_heading(text, fallback):
+    for line in text.splitlines():
+        if line.startswith('# '):
+            return line[2:].strip()
+    return fallback
+
+
+def write_rule_chunks(rules_dir, stem, trigger, description, body, globs=None):
+    """Write one rule file or split numbered files under MAX_RULE_BYTES."""
+    def frontmatter(desc):
+        lines = ['---', f'trigger: {trigger}']
+        if globs:
+            lines.append(f'globs: {json.dumps(globs)}')
+        lines.append(f'description: {json.dumps(desc)}')
+        lines.append('---')
+        return '\n'.join(lines) + '\n\n'
+
+    if len(body.encode('utf-8')) <= MAX_RULE_BYTES:
+        (rules_dir / f'{stem}.md').write_text(frontmatter(description) + body.rstrip() + '\n', encoding='utf-8')
+        return
+
+    parts = split_markdown(body, MAX_RULE_BYTES)
+    total = len(parts)
+    for index, (summary, chunk) in enumerate(parts, 1):
+        desc = f'{description} (part {index}/{total}: {summary})'
+        (rules_dir / f'{stem}-{index}.md').write_text(
+            frontmatter(desc) + chunk.rstrip() + '\n',
+            encoding='utf-8',
+        )
+
+
+def write_claude_rules(rules_dir, checkout):
+    """Mirror .claude/rules/*.md into .agents/rules/claude-*.md with Antigravity frontmatter."""
+    rules_dir.mkdir(parents=True, exist_ok=True)
+    for stale in rules_dir.glob('claude-*.md'):
+        stale.unlink()
+
+    src_root = checkout / '.claude' / 'rules'
+    if not src_root.is_dir():
+        return
+
+    repo_name = checkout_repo_name(checkout)
+    for source in sorted(src_root.rglob('*.md')):
+        rel = source.relative_to(src_root).as_posix()
+        safe = re.sub(r'[^A-Za-z0-9_-]+', '-', rel[:-3]).strip('-') or 'rule'
+        text = source.read_text(encoding='utf-8')
+        match = re.match(r'^---\n(.*?)\n---\n(.*)$', text, re.S)
+        fields = parse_frontmatter_fields(match.group(1)) if match else {}
+        body = (match.group(2) if match else text).lstrip('\n')
+        paths = parse_yaml_string_list(fields.get('paths', ''))
+        raw_desc = (fields.get('description') or '').strip().strip('"\'')
+        description = raw_desc or first_heading(body, f'{repo_name} rule ({rel})')
+
+        if paths:
+            write_rule_chunks(
+                rules_dir,
+                f'claude-{safe}',
+                'glob',
+                description,
+                body,
+                globs=', '.join(paths),
+            )
+            continue
+
+        if len(body.encode('utf-8')) <= MAX_RULE_BYTES:
+            rel_include = Path(os.path.relpath(source, rules_dir)).as_posix()
+            (rules_dir / f'claude-{safe}.md').write_text(
+                '---\n'
+                'trigger: always_on\n'
+                f'description: {json.dumps(description)}\n'
+                '---\n\n'
+                f'@[{rel}]({rel_include})\n',
+                encoding='utf-8',
+            )
+        else:
+            write_rule_chunks(rules_dir, f'claude-{safe}', 'always_on', description, body)
+
+
+def load_applicable_lessons(workspace, repo_name):
+    """Return lessons from plugins/phosphor-works/lessons/*.md matching REPO_NAME or 'all'."""
+    lessons_dir = workspace / 'plugins' / 'phosphor-works' / 'lessons'
+    if not lessons_dir.is_dir():
+        return []
+    target = repo_name.lower()
+    found = []
+    for path in sorted(lessons_dir.glob('*.md')):
+        text = path.read_text(encoding='utf-8')
+        match = re.match(r'^---\n(.*?)\n---\n(.*)$', text, re.S)
+        if not match:
+            continue
+        fields = parse_frontmatter_fields(match.group(1))
+        repos = [r.lower() for r in parse_yaml_string_list(fields.get('repos', ''))]
+        if 'all' not in repos and target not in repos:
+            continue
+        domains = {d.lower() for d in parse_yaml_string_list(fields.get('domains', ''))}
+        title = (fields.get('title') or path.stem).strip().strip('"\'')
+        body = re.sub(r'<!--.*?-->', '', match.group(2), flags=re.S).strip()
+        if body:
+            found.append((path.stem, title, domains, body))
+    return found
+
+
+def write_lesson_rules(rules_dir, checkout, workspace):
+    """Compile repo-applicable lessons into domain-scoped .agents/rules/lessons-*.md files."""
+    rules_dir.mkdir(parents=True, exist_ok=True)
+    for stale in rules_dir.glob('lessons-*.md'):
+        stale.unlink()
+
+    repo_name = checkout_repo_name(checkout)
+    lessons = load_applicable_lessons(workspace, repo_name)
+    if not lessons:
+        return
+
+    grouped = {name: [] for name, _, _, _, _ in LESSON_BUCKETS}
+    for lesson_id, title, domains, body in lessons:
+        for bucket_name, bucket_domains, _, _, _ in LESSON_BUCKETS:
+            if not bucket_domains or (domains & bucket_domains):
+                grouped[bucket_name].append((lesson_id, title, body))
+                break
+
+    for bucket_name, _, trigger, globs, description in LESSON_BUCKETS:
+        items = grouped[bucket_name]
+        if not items:
+            continue
+        sections = [f'# {description}']
+        for lesson_id, title, body in items:
+            sections.append(f'## {title}\n\n`{lesson_id}`\n\n{body}')
+        write_rule_chunks(
+            rules_dir,
+            f'lessons-{bucket_name}',
+            trigger,
+            description,
+            '\n\n'.join(sections),
+            globs=globs,
         )
 
 
@@ -376,11 +589,17 @@ def configure_checkout(checkout, workspace):
 
     if is_tracked_agents(checkout):
         ensure_exclude(checkout, '/.agents/agents/')
+        ensure_exclude(checkout, '/.agents/rules/claude-*.md')
+        ensure_exclude(checkout, '/.agents/rules/lessons-*.md')
+        write_claude_rules(agents_dir / 'rules', checkout)
+        write_lesson_rules(agents_dir / 'rules', checkout, workspace)
         write_agents(agents_dir, plugins, workspace)
         return plugins
 
     ensure_exclude(checkout, '/.agents/')
     write_rules(agents_dir, checkout, workspace)
+    write_claude_rules(agents_dir / 'rules', checkout)
+    write_lesson_rules(agents_dir / 'rules', checkout, workspace)
     write_skills(agents_dir, plugins, workspace)
     write_agents(agents_dir, plugins, workspace)
     write_hooks(agents_dir, workspace)

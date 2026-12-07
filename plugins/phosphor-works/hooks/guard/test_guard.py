@@ -143,6 +143,8 @@ class SharedRules(Case):
         self.blocked('git add -f build/foo', self.msg('local'))
         self.blocked('git add .claude/audit-state.json', self.msg('local'))
         self.blocked('git add .agents/agents/cpp-qt-reviewer.md', self.msg('local'))
+        self.blocked('git add .agents/rules/lessons-qml.md', self.msg('local'))
+        self.blocked('git add .agents/rules/claude-mux.md', self.msg('local'))
         self.blocked('git add build-asan/x.o', self.msg('local'))
         self.blocked('git add src/__pycache__/x.pyc', self.msg('local'))
         self.allowed('git add .claude/hooks/guard.py .claude/settings.json')
