@@ -204,6 +204,9 @@ def cmd_start(args):
         where = worktree_dir(repo, args.name)
         where.parent.mkdir(parents=True, exist_ok=True)
         git(repo, 'worktree', 'add', '--quiet', '-b', args.name, str(where), 'origin/main')
+        agy_setup = HERE / 'tools' / 'agy-setup'
+        if agy_setup.is_file():
+            run([sys.executable, '-I', str(agy_setup), '--quiet', str(where)])
         print(f'{repo}: {args.name} in {where}, from origin/main')
     return 0
 

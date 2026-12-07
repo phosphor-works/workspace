@@ -8,10 +8,12 @@
 
 version = 1
 
-# JSON has no comment syntax: the configuration of Claude Code, of the
-# plugins and of tools/sync.
+# JSON has no comment syntax: the configuration of Claude Code, of Antigravity,
+# of the plugins and of tools/sync.
 [[annotations]]
 path = [
+    ".agents/hooks.json",
+    ".agents/skills.json",
     ".claude/settings.json",
     ".claude-plugin/marketplace.json",
     "plugins/*/.claude-plugin/plugin.json",

@@ -23,7 +23,7 @@ done
 command -v jq >/dev/null 2>&1 || exit 0
 
 tp=$(jq -r '.transcript_path // empty' 2>/dev/null)
-if [ -n "$tp" ] && [ -f "$tp" ] && ! grep -qE '"content":"(<command-message>[^"]*</command-message>\\n)?<command-name>/(phosphor-works:)?code-audit</command-name>|"input":\{"skill":"(phosphor-works:)?code-audit"' "$tp"; then
+if [ -n "$tp" ] && [ -f "$tp" ] && ! grep -qE '"content":"(<command-message>[^"]*</command-message>\\n)?<command-name>/(phosphor-works:)?code-audit</command-name>|"input":\{"skill":"(phosphor-works:)?code-audit"|skills/code-audit/SKILL\.md' "$tp"; then
     jq -n --arg f "$f" '{systemMessage: "Audit loop guard: \($f) belongs to another session (this transcript never invoked code-audit), so it does not block."}'
     exit 0
 fi

@@ -96,8 +96,8 @@ DOCUMENT_SHAPES = {
 }
 # Markdown files that are not documents of the repository: tooling, licenses,
 # generated or published content.
-DOCUMENT_SKIP = re.compile(r'^(\.claude|\.github|LICENSES|templates|plugins|src/content|node_modules)/'
-                           r'|(^|/)(CLAUDE|CHANGELOG|CHANGES|CONTRIBUTING|SKILL)\.md$')
+DOCUMENT_SKIP = re.compile(r'^(\.agents|\.claude|\.github|LICENSES|templates|plugins|src/content|node_modules)/'
+                           r'|(^|/)(AGENTS|CLAUDE|CHANGELOG|CHANGES|CONTRIBUTING|SKILL)\.md$')
 WORKFLOW_USE = re.compile(r'(phosphor-works/workspace/\.github/workflows/[\w.-]+\.ya?ml)@([\w./-]+)')
 REMOTE_REF = re.compile(r'(git_url: ' + re.escape(REMOTE_URL) + r'\n\s+ref: )(\S+)')
 # REUSE-IgnoreStart: SPDX lines of the files that this script writes or checks.

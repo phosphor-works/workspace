@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Phosphor Works Team
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Generate local Antigravity configuration (.agents/) for phosphor-works checkouts.
+
+  tools/agy-setup                configure workspace, sibling checkouts and existing worktrees
+  tools/agy-setup PATH...        configure only the named checkout directories
+
+Reads each checkout's .claude/settings.json to find which plugins of this
+workspace it enables (defaulting to phosphor-works when absent). Writes rules
+for claude/conventions.md and CLAUDE.md (split under Antigravity's 24 KB rule
+cap when larger than 22 KB), skills.json with collision-free local wrappers for
+skills shared across plugins, Antigravity-compatible agent definitions under
+.agents/agents/, and hooks.json wired to plugins/phosphor-works/hooks/agy_hook.py.
+
+In a checkout where .agents/hooks.json is tracked in git (workspace), tracked
+files stay untouched and only .agents/agents/ is written (excluded via
+.git/info/exclude). In every other checkout, the whole .agents/ directory is
+generated and excluded via .git/info/exclude so git status stays clean.
+
+Tests: python3 -I tools/test_agy_setup.py
+"""
+
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+# Leave 2 KB of headroom under Antigravity's 24,000-byte per-file rule cap for
+# frontmatter and include overhead.
+MAX_RULE_BYTES = 22_000
+AGENT_TOOLS = ('read_file', 'run_command', 'send_message')
+HOOK_MATCHER = 'run_command|edit_file|write_file|call_mcp_tool|mcp_afterglow_run'
+
+
+def git_output(checkout, *args):
+    result = subprocess.run(['git', '-C', str(checkout), *args], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def main_workspace_dir(here=HERE):
+    """The main workspace checkout, even when this script runs from a worktree."""
+    if (here / '.git').is_file():
+        common = git_output(here, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+        if common:
+            return Path(common).parent
+    return here
+
+
+def git_common_dir(checkout):
+    common = git_output(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    return Path(common) if common else None
+
+
+def is_tracked_agents(checkout):
+    """Whether .agents/hooks.json is tracked in git in CHECKOUT (true for workspace)."""
+    result = subprocess.run(
+        ['git', '-C', str(checkout), 'ls-files', '--error-unmatch', '.agents/hooks.json'],
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0
+
+
+def ensure_exclude(checkout, pattern):
+    """Add PATTERN to CHECKOUT's .git/info/exclude if not already listed."""
+    common = git_common_dir(checkout)
+    if common is None:
+        return
+    exclude = common / 'info' / 'exclude'
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing = exclude.read_text(encoding='utf-8') if exclude.exists() else ''
+    if pattern in existing.splitlines():
+        return
+    prefix = '' if (not existing or existing.endswith('\n')) else '\n'
+    exclude.write_text(f'{existing}{prefix}{pattern}\n', encoding='utf-8')
+
+
+def enabled_plugins(checkout, workspace):
+    """Plugin directory names enabled for CHECKOUT, phosphor-works first."""
+    found = []
+    settings_path = checkout / '.claude' / 'settings.json'
+    if settings_path.is_file():
+        try:
+            data = json.loads(settings_path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            data = {}
+        enabled = data.get('enabledPlugins') or {}
+        if isinstance(enabled, dict):
+            for key, active in enabled.items():
+                if active and isinstance(key, str) and key.endswith('@phosphor-works'):
+                    name = key[: -len('@phosphor-works')]
+                    if (workspace / 'plugins' / name).is_dir() and name not in found:
+                        found.append(name)
+    if not found and (workspace / 'plugins' / 'phosphor-works').is_dir():
+        found.append('phosphor-works')
+    if 'phosphor-works' in found:
+        found.remove('phosphor-works')
+        found.insert(0, 'phosphor-works')
+    return found
+
+
+def split_section_lines(section, max_bytes):
+    """Split one oversized section on line boundaries so each chunk fits in MAX_BYTES."""
+    chunks, current, size = [], [], 0
+    for line in section.splitlines(keepends=True):
+        line_bytes = len(line.encode('utf-8'))
+        if current and size + line_bytes > max_bytes:
+            chunks.append(''.join(current).rstrip('\n'))
+            current, size = [], 0
+        current.append(line)
+        size += line_bytes
+    if current:
+        chunks.append(''.join(current).rstrip('\n'))
+    return chunks
+
+
+def split_markdown(text, max_bytes=MAX_RULE_BYTES):
+    """Split markdown TEXT on '## ' sections into (summary, chunk) pairs <= MAX_BYTES."""
+    raw_parts = text.split('\n## ')
+    sections = []
+    for index, part in enumerate(raw_parts):
+        section = part if index == 0 else '## ' + part
+        if len(section.encode('utf-8')) <= max_bytes:
+            sections.append(section)
+        else:
+            sections.extend(split_section_lines(section, max_bytes))
+
+    chunks, current, current_bytes = [], [], 0
+    for section in sections:
+        sep = '\n\n' if current else ''
+        addition = len((sep + section).encode('utf-8'))
+        if current and current_bytes + addition > max_bytes:
+            chunks.append('\n\n'.join(current))
+            current, current_bytes = [section], len(section.encode('utf-8'))
+        else:
+            current.append(section)
+            current_bytes += addition
+    if current:
+        chunks.append('\n\n'.join(current))
+
+    out = []
+    for chunk in chunks:
+        headings = [line[3:].strip() for line in chunk.splitlines() if line.startswith('## ')]
+        summary = ', '.join(headings) if headings else 'preamble'
+        out.append((summary, chunk))
+    return out
+
+
+def write_rules(agents_dir, checkout, workspace):
+    """Write .agents/rules/conventions.md and repo rule(s) for CHECKOUT."""
+    rules_dir = agents_dir / 'rules'
+    rules_dir.mkdir(parents=True, exist_ok=True)
+
+    conventions = workspace / 'claude' / 'conventions.md'
+    rel_conventions = Path(os.path.relpath(conventions, rules_dir)).as_posix()
+    (rules_dir / 'conventions.md').write_text(
+        '---\n'
+        'trigger: always_on\n'
+        'description: "phosphor-works shared conventions for every repository"\n'
+        '---\n\n'
+        f'@[phosphor-works conventions]({rel_conventions})\n',
+        encoding='utf-8',
+    )
+
+    for stale in list(rules_dir.glob('repo.md')) + list(rules_dir.glob('repo-*.md')):
+        stale.unlink()
+
+    claude_md = checkout / 'CLAUDE.md'
+    if not claude_md.is_file():
+        return
+    text = claude_md.read_text(encoding='utf-8')
+    if len(text.encode('utf-8')) <= MAX_RULE_BYTES:
+        (rules_dir / 'repo.md').write_text(
+            '---\n'
+            'trigger: always_on\n'
+            f'description: {json.dumps(f"{checkout.name} rules and layout from CLAUDE.md")}\n'
+            '---\n\n'
+            '@[CLAUDE.md](../../CLAUDE.md)\n',
+            encoding='utf-8',
+        )
+        return
+
+    parts = split_markdown(text, MAX_RULE_BYTES)
+    total = len(parts)
+    for index, (summary, chunk) in enumerate(parts, 1):
+        desc = f'{checkout.name} CLAUDE.md (part {index}/{total}: {summary})'
+        (rules_dir / f'repo-{index}.md').write_text(
+            '---\n'
+            'trigger: always_on\n'
+            f'description: {json.dumps(desc)}\n'
+            '---\n\n'
+            f'{chunk}\n',
+            encoding='utf-8',
+        )
+
+
+def rename_skill_frontmatter(text, new_name):
+    match = re.match(r'^---\n(.*?)\n---\n(.*)$', text, re.S)
+    if not match:
+        return text
+    front, body = match.group(1), match.group(2)
+    updated, count = re.subn(r'^name:\s*\S+', f'name: {new_name}', front, count=1, flags=re.M)
+    if not count:
+        updated = f'name: {new_name}\n{front}'
+    return f'---\n{updated}\n---\n{body}'
+
+
+def write_skills(agents_dir, plugins, workspace):
+    """Write .agents/skills.json and disambiguated wrappers for colliding skill names."""
+    plugin_skills = {}
+    counts = {}
+    for plugin in plugins:
+        skills_root = workspace / 'plugins' / plugin / 'skills'
+        if not skills_root.is_dir():
+            continue
+        names = sorted(d.name for d in skills_root.iterdir() if d.is_dir() and (d / 'SKILL.md').is_file())
+        plugin_skills[plugin] = (skills_root, names)
+        for name in names:
+            counts[name] = counts.get(name, 0) + 1
+
+    colliding = {name for name, count in counts.items() if count > 1}
+    entries = []
+    for plugin, (skills_root, names) in plugin_skills.items():
+        entry = {'path': str(skills_root)}
+        excluded = sorted(name for name in names if name in colliding)
+        if excluded:
+            entry['exclude'] = excluded
+        entries.append(entry)
+    (agents_dir / 'skills.json').write_text(json.dumps({'entries': entries}, indent=2) + '\n', encoding='utf-8')
+
+    local_skills = agents_dir / 'skills'
+    if local_skills.exists():
+        shutil.rmtree(local_skills)
+    if not colliding:
+        return
+
+    for plugin, (skills_root, names) in plugin_skills.items():
+        for name in names:
+            if name not in colliding:
+                continue
+            wrapped_name = f'{plugin}-{name}'
+            dst = local_skills / wrapped_name
+            dst.mkdir(parents=True, exist_ok=True)
+            src = skills_root / name
+            (dst / 'SKILL.md').write_text(
+                rename_skill_frontmatter((src / 'SKILL.md').read_text(encoding='utf-8'), wrapped_name),
+                encoding='utf-8',
+            )
+            for sibling in src.iterdir():
+                if sibling.name == 'SKILL.md':
+                    continue
+                (dst / sibling.name).symlink_to(sibling)
+
+
+def parse_frontmatter_fields(front):
+    """Return ordered dict of top-level YAML frontmatter keys to raw values (multiline-safe)."""
+    fields = {}
+    key = None
+    lines = []
+    for line in front.splitlines():
+        if key is not None and (line.startswith((' ', '\t')) or not line.strip()):
+            lines.append(line)
+            continue
+        if key is not None:
+            fields[key] = '\n'.join(lines).rstrip()
+        if ':' in line:
+            k, _, v = line.partition(':')
+            key = k.strip()
+            lines = [v.lstrip()]
+        else:
+            key, lines = None, []
+    if key is not None:
+        fields[key] = '\n'.join(lines).rstrip()
+    return fields
+
+
+def translate_agent(source_path, plugin):
+    """Convert a Claude Code agent .md into an Antigravity custom subagent .md."""
+    text = source_path.read_text(encoding='utf-8')
+    match = re.match(r'^---\n(.*?)\n---\n(.*)$', text, re.S)
+    if not match:
+        raise ValueError(f'{source_path}: missing YAML frontmatter')
+    fields = parse_frontmatter_fields(match.group(1))
+    body = match.group(2).lstrip('\n')
+    name = (fields.get('name') or source_path.stem).strip()
+    description = fields.get('description')
+    if not description:
+        raise ValueError(f'{source_path}: missing description in frontmatter')
+
+    tools_yaml = '\n'.join(f'  - {tool}' for tool in AGENT_TOOLS)
+    header = (
+        '---\n'
+        f'name: {name}\n'
+        f'description: {description}\n'
+        'tools:\n'
+        f'{tools_yaml}\n'
+        'subagent: true\n'
+        'mainAgent: false\n'
+        'model: inherit\n'
+        'commandExecutionPolicy: sandbox\n'
+        '---\n\n'
+    )
+    note = ''
+    if 'SendMessage' in body:
+        note = (
+            'Note: In Antigravity, return your findings in your final message or via `send_message` '
+            'to your parent conversation ID instead of `SendMessage`.\n\n'
+        )
+    return f'{header}{note}{body}'
+
+
+def write_agents(agents_dir, plugins, workspace):
+    """Generate .agents/agents/*.md for all enabled plugins."""
+    target = agents_dir / 'agents'
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True, exist_ok=True)
+    for plugin in plugins:
+        source_dir = workspace / 'plugins' / plugin / 'agents'
+        if not source_dir.is_dir():
+            continue
+        for source in sorted(source_dir.glob('*.md')):
+            (target / source.name).write_text(translate_agent(source, plugin), encoding='utf-8')
+
+
+def write_hooks(agents_dir, workspace):
+    """Write .agents/hooks.json pointing to the workspace plugin hook adapter."""
+    adapter = shlex.quote(str(workspace / 'plugins' / 'phosphor-works' / 'hooks' / 'agy_hook.py'))
+    hooks = {
+        'phosphor-works': {
+            'PreToolUse': [
+                {
+                    'matcher': HOOK_MATCHER,
+                    'hooks': [
+                        {
+                            'type': 'command',
+                            'command': f'python3 -I {adapter} pre-tool',
+                            'timeout': 10,
+                        }
+                    ],
+                }
+            ],
+            'PreInvocation': [
+                {
+                    'type': 'command',
+                    'command': f'python3 -I {adapter} pre-invocation',
+                    'timeout': 15,
+                }
+            ],
+            'Stop': [
+                {
+                    'type': 'command',
+                    'command': f'python3 -I {adapter} stop',
+                    'timeout': 10,
+                }
+            ],
+        }
+    }
+    (agents_dir / 'hooks.json').write_text(json.dumps(hooks, indent=2) + '\n', encoding='utf-8')
+
+
+def configure_checkout(checkout, workspace):
+    """Configure .agents/ in CHECKOUT from WORKSPACE. Returns the list of enabled plugins."""
+    checkout = Path(checkout).resolve()
+    workspace = Path(workspace).resolve()
+    plugins = enabled_plugins(checkout, workspace)
+    agents_dir = checkout / '.agents'
+    agents_dir.mkdir(parents=True, exist_ok=True)
+
+    if is_tracked_agents(checkout):
+        ensure_exclude(checkout, '/.agents/agents/')
+        write_agents(agents_dir, plugins, workspace)
+        return plugins
+
+    ensure_exclude(checkout, '/.agents/')
+    write_rules(agents_dir, checkout, workspace)
+    write_skills(agents_dir, plugins, workspace)
+    write_agents(agents_dir, plugins, workspace)
+    write_hooks(agents_dir, workspace)
+    return plugins
+
+
+def discover_checkouts(workspace):
+    """workspace, every sibling git checkout under workspace's parent, and every existing worktree."""
+    workspace = Path(workspace).resolve()
+    root = workspace.parent
+    found = [workspace]
+    for child in sorted(root.iterdir()):
+        if child == workspace or not child.is_dir():
+            continue
+        if (child / '.git').exists():
+            found.append(child)
+    worktrees = root / '.worktrees'
+    if worktrees.is_dir():
+        for wt in sorted(worktrees.glob('*/*')):
+            if wt.is_dir() and (wt / '.git').exists():
+                found.append(wt)
+    return found
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('paths', nargs='*', help='checkout directories to configure (default: all suite checkouts)')
+    parser.add_argument('--workspace', help='path to the workspace checkout holding plugins/ and claude/')
+    parser.add_argument('-q', '--quiet', action='store_true', help='print errors only')
+    args = parser.parse_args(argv)
+
+    workspace = Path(args.workspace).resolve() if args.workspace else main_workspace_dir()
+    targets = [Path(p).resolve() for p in args.paths] if args.paths else discover_checkouts(workspace)
+    for target in targets:
+        if not target.is_dir():
+            sys.exit(f'{target}: not a directory')
+        plugins = configure_checkout(target, workspace)
+        if not args.quiet:
+            try:
+                label = str(target.relative_to(workspace.parent))
+            except ValueError:
+                label = str(target)
+            print(f'{label}: {", ".join(plugins)}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

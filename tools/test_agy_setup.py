@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Phosphor Works Team
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests for tools/agy-setup: rules splitting, skill disambiguation, agent translation and excludes.
+
+  python3 -I tools/test_agy_setup.py
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+loader = importlib.machinery.SourceFileLoader('agy_setup', str(HERE / 'agy-setup'))
+spec = importlib.util.spec_from_loader('agy_setup', loader)
+agy_setup = importlib.util.module_from_spec(spec)
+loader.exec_module(agy_setup)
+
+
+def init_git(path):
+    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+    subprocess.run(['git', '-C', str(path), 'config', 'user.email', 'a@b.c'], check=True)
+    subprocess.run(['git', '-C', str(path), 'config', 'user.name', 'A'], check=True)
+
+
+def make_fake_workspace(root):
+    ws = root / 'workspace'
+    init_git(ws)
+    (ws / 'claude').mkdir()
+    (ws / 'claude' / 'conventions.md').write_text('# conventions\n', encoding='utf-8')
+    (ws / 'CLAUDE.md').write_text('# workspace\n', encoding='utf-8')
+    (ws / '.claude').mkdir()
+    (ws / '.claude' / 'settings.json').write_text(
+        json.dumps({'enabledPlugins': {'phosphor-works@phosphor-works': True}}),
+        encoding='utf-8',
+    )
+    (ws / '.agents').mkdir()
+    (ws / '.agents' / 'hooks.json').write_text('{}\n', encoding='utf-8')
+
+    # phosphor-works plugin
+    pw = ws / 'plugins' / 'phosphor-works'
+    for skill in ('build', 'pr-wait'):
+        d = pw / 'skills' / skill
+        d.mkdir(parents=True)
+        (d / 'SKILL.md').write_text(f'---\nname: {skill}\ndescription: shared {skill}\n---\nbody\n', encoding='utf-8')
+    (pw / 'agents').mkdir(parents=True)
+    (pw / 'agents' / 'source-scout.md').write_text(
+        '---\nname: source-scout\ndescription: "Read-only scout"\nmodel: sonnet\ntools: Bash, Read, Grep, Glob\n---\n\n'
+        'Scout body.\n',
+        encoding='utf-8',
+    )
+    (pw / 'agents' / 'cpp-qt-reviewer.md').write_text(
+        '---\nname: cpp-qt-reviewer\ndescription: "C++ reviewer"\n---\n\nCall SendMessage with findings.\n',
+        encoding='utf-8',
+    )
+    (pw / 'hooks').mkdir(parents=True)
+    (pw / 'hooks' / 'agy_hook.py').write_text('#!/usr/bin/env python3\n', encoding='utf-8')
+
+    # afterglow plugin (collides on 'build')
+    ag = ws / 'plugins' / 'afterglow'
+    for skill in ('build', 'verify-live'):
+        d = ag / 'skills' / skill
+        d.mkdir(parents=True)
+        (d / 'SKILL.md').write_text(f'---\nname: {skill}\ndescription: ag {skill}\n---\nbody\n', encoding='utf-8')
+    (ag / 'agents').mkdir(parents=True)
+    (ag / 'agents' / 'render-reviewer.md').write_text(
+        '---\nname: render-reviewer\ndescription: Afterglow renderer reviewer\n---\n\nRender body.\n',
+        encoding='utf-8',
+    )
+    subprocess.run(['git', '-C', str(ws), 'add', 'claude', 'CLAUDE.md', '.claude', '.agents', 'plugins'], check=True)
+    subprocess.run(['git', '-C', str(ws), 'commit', '-q', '-m', 'init'], check=True)
+    return ws
+
+
+class AgySetupTests(unittest.TestCase):
+    def test_workspace_preserves_tracked_agents_and_generates_only_subagents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = make_fake_workspace(Path(tmp))
+            plugins = agy_setup.configure_checkout(ws, ws)
+            self.assertEqual(plugins, ['phosphor-works'])
+            self.assertEqual((ws / '.agents' / 'hooks.json').read_text(encoding='utf-8'), '{}\n')
+            scout = (ws / '.agents' / 'agents' / 'source-scout.md').read_text(encoding='utf-8')
+            self.assertIn('model: inherit', scout)
+            self.assertIn('- read_file', scout)
+            self.assertNotIn('sonnet', scout)
+            self.assertNotIn('Grep', scout)
+            reviewer = (ws / '.agents' / 'agents' / 'cpp-qt-reviewer.md').read_text(encoding='utf-8')
+            self.assertIn('send_message', reviewer)
+            status = subprocess.run(['git', '-C', str(ws), 'status', '--porcelain'], capture_output=True, text=True)
+            self.assertEqual(status.stdout, '')
+
+    def test_sibling_repo_disambiguates_skills_and_splits_large_claude_md(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ws = make_fake_workspace(root)
+            app = root / 'Afterglow'
+            init_git(app)
+            (app / '.claude').mkdir()
+            (app / '.claude' / 'settings.json').write_text(
+                json.dumps({'enabledPlugins': {'phosphor-works@phosphor-works': True, 'afterglow@phosphor-works': True}}),
+                encoding='utf-8',
+            )
+            big = '# Afterglow\n\n' + '\n\n'.join(f'## Section {i}\n\n' + ('x' * 5000) for i in range(6))
+            (app / 'CLAUDE.md').write_text(big, encoding='utf-8')
+
+            plugins = agy_setup.configure_checkout(app, ws)
+            self.assertEqual(plugins, ['phosphor-works', 'afterglow'])
+
+            # Rules split cleanly under 24,000 bytes
+            rules = sorted((app / '.agents' / 'rules').glob('repo-*.md'))
+            self.assertGreaterEqual(len(rules), 2)
+            for rule in rules:
+                self.assertLess(len(rule.read_bytes()), 24_000)
+                self.assertIn('trigger: always_on', rule.read_text(encoding='utf-8'))
+
+            # Conventions relative path resolves to workspace/claude/conventions.md
+            conv = (app / '.agents' / 'rules' / 'conventions.md').read_text(encoding='utf-8')
+            self.assertIn('../../../workspace/claude/conventions.md', conv)
+
+            # Colliding 'build' skill excluded from skills.json and wrapped under .agents/skills/
+            skills_cfg = json.loads((app / '.agents' / 'skills.json').read_text(encoding='utf-8'))
+            for entry in skills_cfg['entries']:
+                self.assertEqual(entry['exclude'], ['build'])
+            pw_build = (app / '.agents' / 'skills' / 'phosphor-works-build' / 'SKILL.md').read_text(encoding='utf-8')
+            ag_build = (app / '.agents' / 'skills' / 'afterglow-build' / 'SKILL.md').read_text(encoding='utf-8')
+            self.assertIn('name: phosphor-works-build', pw_build)
+            self.assertIn('name: afterglow-build', ag_build)
+
+            # Agents from both plugins present
+            self.assertTrue((app / '.agents' / 'agents' / 'source-scout.md').is_file())
+            self.assertTrue((app / '.agents' / 'agents' / 'render-reviewer.md').is_file())
+
+            # Hooks point to workspace adapter
+            hooks_cfg = json.loads((app / '.agents' / 'hooks.json').read_text(encoding='utf-8'))
+            cmd = hooks_cfg['phosphor-works']['PreToolUse'][0]['hooks'][0]['command']
+            self.assertIn(str(ws / 'plugins' / 'phosphor-works' / 'hooks' / 'agy_hook.py'), cmd)
+
+            # Excluded from git status
+            status = subprocess.run(['git', '-C', str(app), 'status', '--porcelain'], capture_output=True, text=True)
+            self.assertNotIn('.agents', status.stdout)
+
+    def test_worktree_uses_deep_relative_path_and_clean_remove(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ws = make_fake_workspace(root)
+            app = root / 'SmallRepo'
+            init_git(app)
+            (app / 'CLAUDE.md').write_text('# SmallRepo\n\n## Overview\nSmall.\n', encoding='utf-8')
+            subprocess.run(['git', '-C', str(app), 'add', 'CLAUDE.md'], check=True)
+            subprocess.run(['git', '-C', str(app), 'commit', '-q', '-m', 'init'], check=True)
+
+            wt = root / '.worktrees' / 'feat-test' / 'SmallRepo'
+            wt.parent.mkdir(parents=True)
+            subprocess.run(['git', '-C', str(app), 'worktree', 'add', '-q', '-b', 'feat/test', str(wt)], check=True)
+
+            plugins = agy_setup.configure_checkout(wt, ws)
+            self.assertEqual(plugins, ['phosphor-works'])
+            conv = (wt / '.agents' / 'rules' / 'conventions.md').read_text(encoding='utf-8')
+            self.assertIn('../../../../../workspace/claude/conventions.md', conv)
+            repo_rule = (wt / '.agents' / 'rules' / 'repo.md').read_text(encoding='utf-8')
+            self.assertIn('@[CLAUDE.md](../../CLAUDE.md)', repo_rule)
+
+            # Worktree stays clean and removable without --force
+            status = subprocess.run(['git', '-C', str(wt), 'status', '--porcelain'], capture_output=True, text=True)
+            self.assertEqual(status.stdout, '')
+            rm = subprocess.run(['git', '-C', str(app), 'worktree', 'remove', str(wt)], capture_output=True, text=True)
+            self.assertEqual(rm.returncode, 0, rm.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()
